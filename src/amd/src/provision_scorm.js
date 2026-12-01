@@ -24,7 +24,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define(['jquery', 'core/ajax', 'core/notification', 'core/str'], function($, Ajax, Notification, Str) {
+define(['jquery', 'core/ajax', 'core/log', 'core/notification', 'core/str'], function($, Ajax, Log, Notification, Str) {
 
     /** @var {boolean} debug Whether debug logging is enabled */
     var debug = false;
@@ -54,7 +54,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str'], function($, Aja
     var unknownErrorText = null;
 
     /**
-     * Log a message to console if debug mode is enabled.
+     * Log a debug message through core/log if debug mode is enabled.
      *
      * @param {string} message The message to log
      * @param {*} [data] Optional data to log
@@ -62,9 +62,9 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str'], function($, Aja
     var log = function(message, data) {
         if (debug && window.console) {
             if (data !== undefined) {
-                console.log(message, data);
+                Log.debug(message, data);
             } else {
-                console.log(message);
+                Log.debug(message);
             }
         }
     };

@@ -27,12 +27,12 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notification, Str) {
+define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax, Log, Notification, Str) {
 
     /** @var {boolean} debug Whether debug logging is enabled (the plugin's devmode setting) */
     var debug = false;
 
-    // core/str fills {$a} with String.replace, which reads "$&" or "$'" in the value as a pattern,
+    // The core/str module fills {$a} with String.replace, which reads "$&" or "$'" in the value as a pattern,
     // so runtime values go in through these placeholders and a literal split/join instead (fillIn()).
     /** @var {string} datePlaceholder Stands for a lesson's formatted update date in updated_on */
     var datePlaceholder = '__SKILLAND_DATE__';
@@ -82,12 +82,21 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
         ];
     }
 
+    /**
+     * Log a debug message through core/log, only when the plugin's devmode setting is on.
+     */
     function log() {
         if (debug && window.console) {
-            console.log.apply(console, arguments);
+            Log.debug.apply(Log, arguments);
         }
     }
 
+    /**
+     * Escape a value for use as HTML (notifications render their text as HTML).
+     *
+     * @param {*} str The value to escape
+     * @returns {string} The HTML-escaped text
+     */
     function escapeHtml(str) {
         return String(str === undefined || str === null ? '' : str)
             .replace(/&/g, '&amp;')
@@ -97,6 +106,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
             .replace(/'/g, '&#39;');
     }
 
+    /**
+     * Replace the lessons container's content with an error message.
+     *
+     * @param {HTMLElement} container The lessons container
+     * @param {string} message The error text
+     */
     function showLessonsError(container, message) {
         container.innerHTML = '';
         var errorSpan = document.createElement('span');
@@ -225,15 +240,16 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
         log('Skilland: currentSelectedLessons:', currentSelectedLessons);
         initTopicSelect();
 
-        function initTopicSelect() {
-            var topicSelect = document.getElementById('id_skilland_topicid');
-            var lessonsContainer = document.getElementById('id_lessons_container');
+        /**
+         * Find or create the selected_lessons and skilland_topicid_saved hidden inputs, and take the
+         * saved topic ID from the latter when the config carries none.
+         *
+         * @param {HTMLSelectElement} topicSelect The topic dropdown
+         * @returns {Object} The selectedLessonsInput and savedTopicInput elements, and
+         *                   selectedLessonsInputCreated (true when the former was created here)
+         */
+        function ensureHiddenInputs(topicSelect) {
             var selectedLessonsInput = document.getElementById('id_selected_lessons');
-
-            if (!topicSelect) {
-                log('Skilland: Topic select field not found');
-                return;
-            }
 
             // Ensure hidden fields exist (Moodle sometimes doesn't add IDs to hidden elements)
             var selectedLessonsInputCreated = false;
@@ -269,6 +285,30 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 log('Skilland: Restored currentTopicId from savedTopicInput:', currentTopicId);
             }
 
+            return {
+                selectedLessonsInput: selectedLessonsInput,
+                selectedLessonsInputCreated: selectedLessonsInputCreated,
+                savedTopicInput: savedTopicInput
+            };
+        }
+
+        /**
+         * Wire up the topic dropdown, the lessons list and the Update button, then fetch the topics.
+         */
+        function initTopicSelect() {
+            var topicSelect = document.getElementById('id_skilland_topicid');
+            var lessonsContainer = document.getElementById('id_lessons_container');
+
+            if (!topicSelect) {
+                log('Skilland: Topic select field not found');
+                return;
+            }
+
+            var hiddenInputs = ensureHiddenInputs(topicSelect);
+            var selectedLessonsInput = hiddenInputs.selectedLessonsInput;
+            var selectedLessonsInputCreated = hiddenInputs.selectedLessonsInputCreated;
+            var savedTopicInput = hiddenInputs.savedTopicInput;
+
             var loadingText = strings.loading;
             var errorText = strings.error_fetch_topics;
             var selectTopicText = strings.select_topic;
@@ -303,6 +343,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 selectionsByTopic[currentTopicId] = seededSelection;
             }
 
+            /**
+             * Parse a selected_lessons value into its lessons object.
+             *
+             * @param {string} raw The hidden input's JSON value
+             * @returns {Object|null} The lessons keyed by ID, or null when the value is not a JSON object
+             */
             function parseSelectedLessons(raw) {
                 if (typeof raw !== 'string' || raw.indexOf('{') !== 0) {
                     return null;
@@ -315,6 +361,11 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 }
             }
 
+            /**
+             * Mark the lessons list busy or idle, disabling the selection and submit buttons meanwhile.
+             *
+             * @param {boolean} loading Whether a lessons request is in flight
+             */
             function setLessonsLoading(loading) {
                 if (lessonsContainer) {
                     if (loading) {
@@ -368,6 +419,9 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 });
             }
 
+            /**
+             * Update the activity's SCORM from Skilland and reload the page on success.
+             */
             function performUpdate() {
                 if (!updateBtn || !updateLoading) {
                     return;
@@ -449,9 +503,15 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 selectTopic(topicId, {userChange: true});
             });
 
-            // Applies a topic choice. A user change also refills Name and Description; restoring the saved
-            // topic on load only syncs the order index, lessons and Edit button, so opening Edit settings
-            // and saving never rewrites what the teacher already has.
+            /**
+             * Apply a topic choice. A user change also refills Name and Description; restoring the saved
+             * topic on load only syncs the order index, lessons and Edit button, so opening Edit settings
+             * and saving never rewrites what the teacher already has.
+             *
+             * @param {string} topicId The chosen topic ID ('' for none)
+             * @param {Object} [options] Options
+             * @param {boolean} [options.userChange] Whether the teacher picked the topic in the dropdown
+             */
             function selectTopic(topicId, options) {
                 var userChange = !!(options && options.userChange);
                 confirmedTopicId = null;
@@ -502,6 +562,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 }
             }
 
+            /**
+             * Format a lesson's update time as the "Updated on" line.
+             *
+             * @param {string|number} value An ISO 8601 date or Unix timestamp in seconds
+             * @returns {string} The formatted line, or '' when the value is missing or invalid
+             */
             function formatUpdatedAt(value) {
                 if (!value) {
                     return '';
@@ -519,6 +585,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 return fillIn(strings.updated_on, datePlaceholder, date.toLocaleString());
             }
 
+            /**
+             * Parse an ISO 8601 date or Unix timestamp (seconds or milliseconds) into milliseconds.
+             *
+             * @param {string|number} value The value to parse
+             * @returns {number|null} Milliseconds since the epoch, or null when it cannot be parsed
+             */
             function parseTimestamp(value) {
                 if (!value) {
                     return null;
@@ -546,6 +618,13 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 return null;
             }
 
+            /**
+             * Whether Skilland has a newer version of a lesson than the one stored for the activity.
+             *
+             * @param {string|number} skillandUpdatedAt The lesson's update time in Skilland
+             * @param {string|number} storedUpdatedAt The update time stored for the activity
+             * @returns {boolean} True when Skilland's version is more than a second newer
+             */
             function hasNewerContent(skillandUpdatedAt, storedUpdatedAt) {
                 var skillandTs = parseTimestamp(skillandUpdatedAt);
                 var storedTs = parseTimestamp(storedUpdatedAt);
@@ -560,10 +639,21 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
             // Name this form last generated for a topic; a Name that differs was typed by the teacher.
             var lastAutoName = null;
 
+            /**
+             * Build a topic's "T{n} - name" label.
+             *
+             * @param {Object} topic The topic
+             * @returns {string} The label
+             */
             function topicLabel(topic) {
                 return 'T' + (topic.orderIndex || 1) + ' - ' + topic.name;
             }
 
+            /**
+             * Fill Name and Description from a newly picked topic, unless the teacher edited them.
+             *
+             * @param {Object} topic The topic
+             */
             function updateFormFields(topic) {
                 // Update Name with topic label (T1, T2, etc.)
                 var nameField = document.getElementById('id_name');
@@ -582,8 +672,13 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
             // HTML this form last wrote into the intro, so a teacher edit is never clobbered.
             var lastAutoIntroHtml = null;
 
-            // Text of an HTML string, read through an inert DOMParser document
-            // (no scripts run, no images load), never through a live element.
+            /**
+             * Text of an HTML string, read through an inert DOMParser document
+             * (no scripts run, no images load), never through a live element.
+             *
+             * @param {string} html The HTML
+             * @returns {string} Its text, whitespace collapsed
+             */
             function htmlToText(html) {
                 var text = String(html || '');
                 if (window.DOMParser) {
@@ -593,12 +688,22 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 return text.replace(/\s+/g, ' ').trim();
             }
 
-            // The description is untrusted API data: keep only its text and escape it.
+            /**
+             * The description is untrusted API data: keep only its text and escape it.
+             *
+             * @param {string} description The topic description from the API
+             * @returns {string} A safe paragraph, or '' when it has no text
+             */
             function descriptionToIntroHtml(description) {
                 var text = htmlToText(description);
                 return text ? '<p>' + escapeHtml(text) + '</p>' : '';
             }
 
+            /**
+             * Find the TinyMCE instance of the intro editor, if TinyMCE has one.
+             *
+             * @returns {Object|null} The editor instance, or null
+             */
             function getIntroTinyEditor() {
                 var tiny = window.tinymce || window.tinyMCE;
                 if (tiny && typeof tiny.get === 'function') {
@@ -607,10 +712,24 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 return null;
             }
 
+            /**
+             * Whether intro HTML has neither text nor embedded media.
+             *
+             * @param {string} html The intro HTML
+             * @returns {boolean} True when empty
+             */
             function introIsEmpty(html) {
                 return !htmlToText(html) && !/<(img|video|audio|iframe|object)\b/i.test(String(html || ''));
             }
 
+            /**
+             * Read the intro's current HTML from whichever editor holds it.
+             *
+             * @param {HTMLTextAreaElement} textarea The intro textarea
+             * @param {Object|null} tinyEditor The TinyMCE instance, if any
+             * @param {HTMLElement|null} attoNode Atto's contenteditable, if any
+             * @returns {string} The intro HTML
+             */
             function currentIntroHtml(textarea, tinyEditor, attoNode) {
                 if (tinyEditor) {
                     return tinyEditor.getContent();
@@ -621,6 +740,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 return textarea.value;
             }
 
+            /**
+             * Write HTML into the intro textarea and every editor showing it.
+             *
+             * @param {HTMLTextAreaElement} textarea The intro textarea
+             * @param {string} html The HTML to write
+             */
             function writeIntroHtml(textarea, html) {
                 var tinyEditor = getIntroTinyEditor();
                 if (tinyEditor) {
@@ -642,6 +767,11 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 }
             }
 
+            /**
+             * Set the intro to the topic description, unless the teacher has edited the intro.
+             *
+             * @param {string} description The topic description from the API
+             */
             function setIntroDescription(description) {
                 var textarea = document.getElementById('id_introeditor');
                 if (!textarea) {
@@ -680,6 +810,11 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 }
             }
 
+            /**
+             * Fetch a topic's lessons and render them, dropping a response a newer request superseded.
+             *
+             * @param {string} topicId The topic ID
+             */
             function fetchLessons(topicId) {
                 if (!lessonsContainer) {
                     return;
@@ -731,6 +866,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 });
             }
 
+            /**
+             * Render a topic's lessons as checkboxes, plus any saved lessons Skilland no longer lists.
+             *
+             * @param {Object[]} lessons The lessons from the API
+             * @param {string} topicId The topic ID
+             */
             function renderLessons(lessons, topicId) {
                 lessonsContainer.innerHTML = '';
 
@@ -891,6 +1032,9 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 updateSelectedState();
             }
 
+            /**
+             * Bind the Select all and Select none buttons, replacing any earlier listeners.
+             */
             function setupSelectAllHandlers() {
                 var selectAllBtn = document.getElementById('skilland-select-all');
                 var selectNoneBtn = document.getElementById('skilland-select-none');
@@ -924,6 +1068,9 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 }
             }
 
+            /**
+             * Rebuild the selected_lessons hidden value from the rendered checkboxes.
+             */
             function updateSelectedState() {
                 // The hidden value is always the rendered topic's ticked checkboxes, rebuilt in DOM
                 // order (insertion order becomes orderindex), plus any lessons missing from Skilland
@@ -954,8 +1101,14 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 selectedLessonsInput.value = JSON.stringify(state);
             }
 
-            // Explicitly forgets a DB-saved lesson the API no longer lists (SKL-688). This is
-            // the only path that drops one: nothing removes it automatically on save.
+            /**
+             * Explicitly forgets a DB-saved lesson the API no longer lists (SKL-688). This is
+             * the only path that drops one: nothing removes it automatically on save.
+             *
+             * @param {string} topicId The topic ID
+             * @param {string} lessonId The lesson ID
+             * @param {HTMLElement} rowEl The lesson's warning row
+             */
             function removeMissingLesson(topicId, lessonId, rowEl) {
                 delete currentSelectedLessons[lessonId];
                 if (missingLessonsByTopic[topicId]) {
@@ -967,6 +1120,11 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 updateSelectedState();
             }
 
+            /**
+             * Show the "Edit in Skilland" button linked to the topic, or hide it when there is none.
+             *
+             * @param {Object|null} topic The topic
+             */
             function updateEditButton(topic) {
                 var editButtonContainer = document.getElementById('skilland-edit-button-container');
                 var editLink = document.getElementById('skilland-edit-link');
@@ -1007,8 +1165,10 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 }
             }
 
-            // Fetch topics via AJAX. Named so the Retry control (shown on failure) can
-            // call it again without duplicating the request logic.
+            /**
+             * Fetch topics via AJAX. Named so the Retry control (shown on failure) can
+             * call it again without duplicating the request logic.
+             */
             function fetchTopics() {
                 hideTopicRetryControl();
                 log('Skilland: Fetching topics for course', skillandCourseId);
@@ -1049,7 +1209,7 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                                 codeSpan.textContent = ' (' + response.course.code + ')';
                                 courseDisplayEl.appendChild(codeSpan);
                             }
-                            // editLinkHtml is a trusted fragment built server-side by html_writer.
+                            // The editLinkHtml value is a trusted fragment built server-side by html_writer.
                             var editLinkSpan = document.createElement('span');
                             editLinkSpan.className = 'skilland-course-edit-link';
                             editLinkSpan.innerHTML = '(' + editLinkHtml + ')';
@@ -1119,8 +1279,12 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 });
             }
 
-            // Re-adds the saved topic id as a disabled, selected option so it stays visible
-            // and the select keeps its value, without letting the teacher pick it again.
+            /**
+             * Re-adds the saved topic id as a disabled, selected option so it stays visible
+             * and the select keeps its value, without letting the teacher pick it again.
+             *
+             * @param {string} topicId The saved topic ID
+             */
             function addStaleTopicOption(topicId) {
                 var option = document.createElement('option');
                 option.value = String(topicId);
@@ -1131,9 +1295,11 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 topicSelect.value = String(topicId);
             }
 
-            // Shows the DB-saved lesson selection read-only, without calling the lessons API
-            // for a topic that no longer exists there. Nothing here touches the hidden input
-            // or the per-topic map, so the value already rendered server-side is what gets saved.
+            /**
+             * Shows the DB-saved lesson selection read-only, without calling the lessons API
+             * for a topic that no longer exists there. Nothing here touches the hidden input
+             * or the per-topic map, so the value already rendered server-side is what gets saved.
+             */
             function renderStaleTopicLessons() {
                 lessonsContainer.innerHTML = '';
                 var ids = Object.keys(currentSelectedLessons);
@@ -1158,9 +1324,11 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 lessonsContainer.appendChild(list);
             }
 
-            // Keeps the topic select usable on a fetch failure: the saved topic (if any)
-            // stays selectable so unrelated settings can still be saved, and a Retry control
-            // lets the teacher try the same request again without reloading the page.
+            /**
+             * Keeps the topic select usable on a fetch failure: the saved topic (if any)
+             * stays selectable so unrelated settings can still be saved, and a Retry control
+             * lets the teacher try the same request again without reloading the page.
+             */
             function showTopicFetchError() {
                 topicSelect.innerHTML = '';
                 if (currentTopicId) {
@@ -1180,6 +1348,9 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 showTopicRetryControl();
             }
 
+            /**
+             * Show the Retry button next to the topic select, creating it the first time.
+             */
             function showTopicRetryControl() {
                 var retryBtn = document.getElementById('skilland-topic-retry');
                 if (retryBtn) {
@@ -1198,6 +1369,9 @@ define(['core/ajax', 'core/notification', 'core/str'], function(Ajax, Notificati
                 topicSelect.parentNode.insertBefore(retryBtn, topicSelect.nextSibling);
             }
 
+            /**
+             * Hide the topic Retry button, if it exists.
+             */
             function hideTopicRetryControl() {
                 var retryBtn = document.getElementById('skilland-topic-retry');
                 if (retryBtn) {

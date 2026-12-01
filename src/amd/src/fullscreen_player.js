@@ -25,14 +25,14 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define([], function() {
+define(['core/log'], function(Log) {
     'use strict';
 
     /** @var {boolean} debug Whether debug logging is enabled */
     var debug = false;
 
     /**
-     * Log a message to console if debug mode is enabled.
+     * Log a debug message through core/log if debug mode is enabled.
      *
      * @param {string} message The message to log
      * @param {*} [data] Optional data to log
@@ -40,11 +40,33 @@ define([], function() {
     var log = function(message, data) {
         if (debug && window.console) {
             if (data !== undefined) {
-                console.log(message, data);
+                Log.debug(message, data);
             } else {
-                console.log(message);
+                Log.debug(message);
             }
         }
+    };
+
+    /**
+     * Hide every sibling of the given element from assistive technology and keyboard/Tab navigation.
+     *
+     * @param {HTMLElement} node The element whose siblings are hidden
+     * @returns {Node|null} The element's parent, the next step up the ancestor chain
+     */
+    var hideSiblings = function(node) {
+        var parent = node.parentNode;
+        if (parent && parent.children) {
+            Array.prototype.forEach.call(parent.children, function(sibling) {
+                if (sibling === node) {
+                    return;
+                }
+                sibling.setAttribute('aria-hidden', 'true');
+                if ('inert' in sibling) {
+                    sibling.inert = true;
+                }
+            });
+        }
+        return parent;
     };
 
     /**
@@ -57,19 +79,7 @@ define([], function() {
     var hideBackground = function(target) {
         var node = target;
         while (node && node !== document.body) {
-            var parent = node.parentNode;
-            if (parent && parent.children) {
-                Array.prototype.forEach.call(parent.children, function(sibling) {
-                    if (sibling === node) {
-                        return;
-                    }
-                    sibling.setAttribute('aria-hidden', 'true');
-                    if ('inert' in sibling) {
-                        sibling.inert = true;
-                    }
-                });
-            }
-            node = parent;
+            node = hideSiblings(node);
         }
     };
 

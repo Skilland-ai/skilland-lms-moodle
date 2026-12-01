@@ -41,7 +41,6 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'mod_skilland/lo
     var init = function(config) {
         var skillandId = parseInt(config.skillandid, 10);
         var cmId = parseInt(config.cmid, 10);
-        var snapshotId = config.snapshotid || '';
 
         // Call the check_topic_snapshot web service.
         Ajax.call([{
@@ -85,6 +84,18 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'mod_skilland/lo
     };
 
     /**
+     * Fetch the "Lock after first access" hint, resolving with null when it cannot be loaded.
+     *
+     * @param {string} lockLabel The "Lock after first access" setting label the hint names
+     * @returns {Promise} Resolved with the hint text, or null on failure
+     */
+    var loadLockHint = function(lockLabel) {
+        return Str.get_string('lockafterfirstaccess_hint', 'mod_skilland', lockLabel).catch(function() {
+            return null;
+        });
+    };
+
+    /**
      * Display the update available banner above the lesson list.
      *
      * @param {number} skillandId
@@ -93,6 +104,78 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'mod_skilland/lo
      * @param {number} studentCount Students with progress on this topic that an update would delete.
      */
     var showUpdateBanner = function(skillandId, cmId, newHash, studentCount) {
+        var strings = null;
+
+        /**
+         * Insert the banner and bind its update button to the confirm-then-update flow.
+         *
+         * @param {string} message The confirmation dialog body
+         * @returns {jQuery} The inserted banner
+         */
+        function renderBanner(message) {
+            var title = strings.title;
+            var desc = strings.desc;
+            var buttonText = strings.buttonText;
+            var confirmTitle = strings.confirmTitle;
+            var updatingText = strings.updatingText;
+            var updateErrorText = strings.updateErrorText;
+            var confirmActionLabel = studentCount > 0 ? strings.destructiveActionLabel : buttonText;
+
+            var banner = $('<div class="alert alert-info skilland-update-banner" role="alert">' +
+                '<div class="d-flex align-items-center justify-content-between">' +
+                '<div>' +
+                '<strong>' + title + '</strong><br>' +
+                '<small>' + desc + '</small>' +
+                '</div>' +
+                '<button class="btn btn-primary btn-sm skilland-update-btn">' + buttonText + '</button>' +
+                '</div>' +
+                '</div>');
+
+            // Insert before the lesson list.
+            var container = $('.skilland-lessons-container');
+            if (container.length) {
+                container.before(banner);
+            } else {
+                // Fallback: insert at top of content.
+                $('#region-main .activity-header, #region-main-box').first().after(banner);
+            }
+
+            // Bind update button.
+            banner.find('.skilland-update-btn').on('click', function(e) {
+                e.preventDefault();
+
+                showDangerConfirm(confirmTitle, message, confirmActionLabel, null, function() {
+                    var btn = banner.find('.skilland-update-btn');
+                    btn.prop('disabled', true).text(updatingText);
+
+                    Ajax.call([{
+                        methodname: 'mod_skilland_update_topic_scorm_ajax',
+                        args: {
+                            skillandid: skillandId,
+                            cmid: cmId
+                        },
+                        done: function(response) {
+                            if (response.success) {
+                                window.location.reload();
+                            } else {
+                                Notification.addNotification({
+                                    message: response.error || updateErrorText,
+                                    type: 'error'
+                                });
+                                btn.prop('disabled', false).text(buttonText);
+                            }
+                        },
+                        fail: function(error) {
+                            Notification.exception(error);
+                            btn.prop('disabled', false).text(buttonText);
+                        }
+                    }]);
+                });
+            });
+
+            return banner;
+        }
+
         StringLoader.loadStrings([
             {name: 'title', key: 'update_available'},
             {name: 'desc', key: 'update_available_desc'},
@@ -104,80 +187,18 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'mod_skilland/lo
             {name: 'destructiveActionLabel', key: 'destructive_confirm_action'},
             {name: 'lockLabel', key: 'lockafterfirstaccess'},
             {name: 'updateErrorText', key: 'update_error'}
-        ]).then(function(strings) {
-            var title = strings.title;
-            var desc = strings.desc;
-            var buttonText = strings.buttonText;
-            var confirmTitle = strings.confirmTitle;
-            var updatingText = strings.updatingText;
-            var destructiveActionLabel = strings.destructiveActionLabel;
-            var lockLabel = strings.lockLabel;
-            var updateErrorText = strings.updateErrorText;
-
-            var hasStudents = studentCount > 0;
-            var confirmMessage = hasStudents ? strings.confirmMessageStudents : strings.confirmMessage;
-            var confirmActionLabel = hasStudents ? destructiveActionLabel : buttonText;
-
-            Str.get_string('lockafterfirstaccess_hint', 'mod_skilland', lockLabel).then(function(lockHint) {
+        ]).then(function(loaded) {
+            strings = loaded;
+            return loadLockHint(strings.lockLabel);
+        }).then(function(lockHint) {
+            var confirmMessage = studentCount > 0 ? strings.confirmMessageStudents : strings.confirmMessage;
+            if (lockHint !== null) {
                 confirmMessage = confirmMessage + ' ' + lockHint;
-                renderBanner(confirmMessage);
-            }).catch(function() {
-                renderBanner(confirmMessage);
-            });
-
-            function renderBanner(message) {
-                var banner = $('<div class="alert alert-info skilland-update-banner" role="alert">' +
-                    '<div class="d-flex align-items-center justify-content-between">' +
-                    '<div>' +
-                    '<strong>' + title + '</strong><br>' +
-                    '<small>' + desc + '</small>' +
-                    '</div>' +
-                    '<button class="btn btn-primary btn-sm skilland-update-btn">' + buttonText + '</button>' +
-                    '</div>' +
-                    '</div>');
-
-                // Insert before the lesson list.
-                var container = $('.skilland-lessons-container');
-                if (container.length) {
-                    container.before(banner);
-                } else {
-                    // Fallback: insert at top of content.
-                    $('#region-main .activity-header, #region-main-box').first().after(banner);
-                }
-
-                // Bind update button.
-                banner.find('.skilland-update-btn').on('click', function(e) {
-                    e.preventDefault();
-
-                    showDangerConfirm(confirmTitle, message, confirmActionLabel, null, function() {
-                        var btn = banner.find('.skilland-update-btn');
-                        btn.prop('disabled', true).text(updatingText);
-
-                        Ajax.call([{
-                            methodname: 'mod_skilland_update_topic_scorm_ajax',
-                            args: {
-                                skillandid: skillandId,
-                                cmid: cmId
-                            },
-                            done: function(response) {
-                                if (response.success) {
-                                    window.location.reload();
-                                } else {
-                                    Notification.addNotification({
-                                        message: response.error || updateErrorText,
-                                        type: 'error'
-                                    });
-                                    btn.prop('disabled', false).text(buttonText);
-                                }
-                            },
-                            fail: function(error) {
-                                Notification.exception(error);
-                                btn.prop('disabled', false).text(buttonText);
-                            }
-                        }]);
-                    });
-                });
             }
+            return renderBanner(confirmMessage);
+        }).catch(function() {
+            // A background check: without its strings the banner is simply not shown.
+            return null;
         });
     };
 
