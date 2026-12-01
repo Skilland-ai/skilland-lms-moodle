@@ -194,8 +194,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci grunt --max-lint-warnings 0
 
-      # amd/build must be Moodle's own grunt output (babel + source maps). When it is stale, the
-      # build Moodle just generated is uploaded: download it and commit it into src/amd/build/.
+      # amd/build must be Moodle's own grunt output (babel + source maps). moodle-plugin-ci restores
+      # the committed files after its check, so when it fails the build is regenerated here and
+      # uploaded: download the amd-build-* artifact and commit its files into src/amd/build/.
+      - name: Rebuild AMD with Moodle's grunt
+        if: ${{ failure() }}
+        run: |
+          source "$NVM_DIR/nvm.sh"
+          cd moodle
+          nvm use
+          npx grunt amd --root=mod/skilland
+
       - name: Upload Moodle's AMD build
         if: ${{ failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
