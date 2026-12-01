@@ -26,7 +26,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->requires  = 2024100700;   // Moodle 4.5+ (core_external).
 $plugin->component = 'mod_skilland';
-$plugin->supported = [405, 405];
+$plugin->supported = [405, 500];
 
 
 $plugin->version   = 2026112600;   // YYYYMMDDHH - Readable buttons in the missing course ID warning.
