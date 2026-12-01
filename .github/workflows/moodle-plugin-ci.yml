@@ -1,7 +1,7 @@
 name: Moodle Plugin CI
 
 # Real Moodle PHPUnit and Behat suites (src/tests/), run by moodle-plugin-ci against a checked-out
-# Moodle. The stub suite (tests/phpunit/) stays in ci.yml; phpcs, phpdoc and validate run in the
+# Moodle. The stub suite (tests/phpunit/) stays in ci.yml; the moodle.org prechecks run in the
 # lint job below (SKL-691).
 
 on:
@@ -113,7 +113,7 @@ jobs:
         run: exit 1
 
   lint:
-    name: phpcs, phpdoc & validate (PHP 8.3, ${{ matrix.moodle-branch }})
+    name: Moodle prechecks (PHP 8.3, ${{ matrix.moodle-branch }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -173,6 +173,19 @@ jobs:
       - name: Validating (validate.php)
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci validate
+
+      # The three checks below complete the moodle.org plugins directory prechecks (SKL-1606).
+      - name: Check upgrade savepoints
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci savepoints
+
+      - name: Mustache Lint
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci mustache
+
+      - name: Grunt
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci grunt --max-lint-warnings 0
 
       - name: Mark cancelled jobs as failed
         if: ${{ cancelled() }}
