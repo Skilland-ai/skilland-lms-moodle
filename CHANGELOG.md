@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project's version follows Moodle's `$plugin->release` in `src/version.php`
 (each build is also tagged with the numeric `$plugin->version`).
 
+## [1.0.0]
+
+First stable release, prepared for the moodle.org plugins directory (SKL-1606).
+
+### Added
+- Moodle 5.0 support: the plugin declares 4.5 to 5.0 and CI runs PHPUnit, Behat and the
+  directory prechecks on both.
+
+### Changed
+- `amd/build` ships Moodle's own grunt build (babel with source maps) instead of a separate
+  minification, and the AMD sources, `styles.css` and templates pass Moodle's ESLint, stylelint
+  and mustache checks. Debug messages in developer mode go through Moodle's `core/log`.
+- If the "update available" banner's strings fail to load, the banner is not shown (the
+  background check stays silent, as before).
+
+### Removed
+- The one-off Edukami migration tool (`cli/adopt_edukami.php`): every Edukami site has been
+  migrated. Adopted Edukami SCORM activities are still left in place on uninstall.
+
 ## [0.9.65-beta]
 
 ### Fixed

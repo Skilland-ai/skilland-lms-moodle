@@ -29,7 +29,7 @@ $plugin->component = 'mod_skilland';
 $plugin->supported = [405, 500];
 
 
-$plugin->version   = 2026112600;   // YYYYMMDDHH - Readable buttons in the missing course ID warning.
-$plugin->maturity  = MATURITY_BETA;
-$plugin->release   = '0.9.65-beta';
+$plugin->version   = 2026120100;   // YYYYMMDDHH - 1.0.0: ready for the moodle.org plugins directory.
+$plugin->maturity  = MATURITY_STABLE;
+$plugin->release   = '1.0.0';
 $plugin->dependencies = ['mod_scorm' => ANY_VERSION];
