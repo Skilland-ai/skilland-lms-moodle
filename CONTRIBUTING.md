@@ -44,9 +44,8 @@ organization id, SSO secret) and `BACKUP.md` for the backup/restore contract.
   moodle-plugin-ci validate
   ```
 
-- **ESLint + AMD build freshness + Node harness for the AMD modules**:
+- **ESLint + Node harness for the AMD modules**:
   ```bash
-  npm run build
   npm run lint
   npm run test:e2e:unit
   ```
@@ -80,8 +79,10 @@ organization id, SSO secret) and `BACKUP.md` for the backup/restore contract.
   the check passes and `release.yml` skips the release for them.
 - Update `CHANGELOG.md` under an `## [Unreleased]` or the new version heading when the change
   is user-visible.
-- Keep the AMD build output in `src/amd/build/` in sync with `src/amd/src/` (`npm run build`);
-  CI's `AMD build freshness` step fails a PR that forgets this.
+- Keep `src/amd/build/` in sync with `src/amd/src/`. It holds Moodle's own grunt output (babel +
+  source maps), which the release ZIP ships and the moodle.org prechecks require. When the `Grunt`
+  step of `moodle-plugin-ci.yml` reports a stale file, download that run's `amd-build-*` artifact
+  and commit its files into `src/amd/build/`.
 - Open the PR against `main`. CI (`ci.yml` and `moodle-plugin-ci.yml`) must be green before
   merge; a push to `main` also runs `release.yml`, which tags and publishes a GitHub release
   built from the bumped version.
