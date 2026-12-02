@@ -286,6 +286,10 @@ if (!class_exists('restore_activity_structure_step')) {
             $this->task->set_activityid($newitemid);
         }
 
+        protected function set_delegated_section_mapping($component, $olditemid, $newitemid) {
+            $this->set_mapping("course_section::$component", $olditemid, $newitemid);
+        }
+
         protected function prepare_activity_structure($paths) {
             return $paths;
         }

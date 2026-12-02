@@ -593,7 +593,7 @@ function jqueryPromise (promise) {
 }
 
 function createFakes (options) {
-  const calls = { strings: [], ajax: [], notifications: [], exceptions: [], confirms: [], saveCancels: [] }
+  const calls = { strings: [], ajax: [], notifications: [], exceptions: [], confirms: [], saveCancels: [], logs: [] }
   const stringsMode = options.strings || 'resolve'
   const pendingStrings = []
 
@@ -675,6 +675,12 @@ function createFakes (options) {
       'core/str': Str,
       'core/ajax': Ajax,
       'core/notification': Notification,
+      'core/log': ['trace', 'debug', 'info', 'warn', 'error'].reduce((log, level) => {
+        log[level] = (...args) => {
+          calls.logs.push({ level, args })
+        }
+        return log
+      }, {}),
       'mod_skilland/local/string_loader': StringLoader
     },
     resolveStrings () {

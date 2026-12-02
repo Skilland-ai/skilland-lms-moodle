@@ -120,7 +120,7 @@ class upgrade_course_mapping_step_test extends TestCase {
 
         $this->assertSame(['skilland_course'], $this->db->recordingmanager->dropped);
         $this->assertSame('skill-a', $GLOBALS['_test_customfield_value'][10]);
-        $this->assertSame([[2026100210, 'skilland']], $GLOBALS['_test_upgrade_savepoints']);
+        $this->assertSame([[2026100210, 'skilland']], $this->step_savepoints());
     }
 
     /**
@@ -146,7 +146,7 @@ class upgrade_course_mapping_step_test extends TestCase {
         $everything = implode("\n", array_merge($GLOBALS['_test_mtrace'],
             array_column($GLOBALS['_test_debug_messages'], 'message')));
         $this->assertStringNotContainsString('skill-secret', $everything);
-        $this->assertSame([[2026100210, 'skilland']], $GLOBALS['_test_upgrade_savepoints']);
+        $this->assertSame([[2026100210, 'skilland']], $this->step_savepoints());
     }
 
     /**
@@ -157,7 +157,7 @@ class upgrade_course_mapping_step_test extends TestCase {
 
         $this->assertSame([], $this->db->recordingmanager->dropped);
         $this->assertEmpty($this->db->get_calls_for('get_records'));
-        $this->assertSame([[2026100210, 'skilland']], $GLOBALS['_test_upgrade_savepoints']);
+        $this->assertSame([[2026100210, 'skilland']], $this->step_savepoints());
     }
 
     /**
@@ -171,6 +171,15 @@ class upgrade_course_mapping_step_test extends TestCase {
 
         $this->assertSame([], $this->db->recordingmanager->dropped);
         $this->assertNull($GLOBALS['_test_customfield_value'][10]);
-        $this->assertEmpty($GLOBALS['_test_upgrade_savepoints'] ?? []);
+        $this->assertEmpty($this->step_savepoints());
+    }
+
+    /**
+     * The savepoints of this step: later steps also run from these old versions.
+     *
+     * @return array[] [version, plugin] pairs of the 2026100210 savepoint.
+     */
+    private function step_savepoints(): array {
+        return array_values(array_filter($GLOBALS['_test_upgrade_savepoints'] ?? [], fn($s) => $s[0] === 2026100210));
     }
 }

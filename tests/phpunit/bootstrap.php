@@ -13,6 +13,7 @@ require_once __DIR__ . '/stubs/fake_database.php';
 require_once __DIR__ . '/stubs/ziparchive.php';
 require_once __DIR__ . '/stubs/core_external.php';
 require_once __DIR__ . '/stubs/di_stub.php';
+require_once __DIR__ . '/stubs/sectiondelegate_stub.php';
 
 // Global $DB — lightweight in-memory mock.
 $GLOBALS['DB'] = new FakeDatabase();

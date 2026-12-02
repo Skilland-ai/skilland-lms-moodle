@@ -1170,11 +1170,14 @@ function skilland_download_topic_scorm_package(string $topicid): array {
 }
 
 /**
- * Create the hidden (stealth) SCORM activity for a topic through core create_module().
+ * Create the hidden SCORM activity for a topic through core create_module().
+ *
+ * The SCORM goes into the activity's own delegated section (skilland_scorm_section()), which no
+ * course page lists, and is also flagged stealth for sites that allow it.
  *
  * @param stdClass $skilland The skilland activity record.
  * @param stdClass $course The Moodle course record.
- * @param int $sectionnum Section number the activity goes into.
+ * @param int $sectionnum Section number used only when the activity's own section cannot be created.
  * @param string $packagepath Local path of the SCORM zip.
  * @return int The new SCORM course module id.
  * @throws moodle_exception When the package cannot be staged or the module cannot be created.
@@ -1206,11 +1209,18 @@ function skilland_create_topic_scorm_module(
         throw new moodle_exception('error_scorm_upload_failed', 'mod_skilland');
     }
 
+    try {
+        $sectionnum = (int) skilland_scorm_section($course, (int) $skilland->id)->section;
+    } catch (\Throwable $e) {
+        logger::warn('SCORM', 'No SCORM section for skilland id ' . $skilland->id . ', using section ' .
+            $sectionnum . ': ' . $e->getMessage());
+    }
+
     $moduleinfo = new stdClass();
     $moduleinfo->modulename = 'scorm';
     $moduleinfo->course = $course->id;
     $moduleinfo->section = $sectionnum;
-    $moduleinfo->visible = 1;  // Available to students but not shown on course page (stealth mode).
+    $moduleinfo->visible = 1;  // Available to students; its section keeps it off the course page.
     $moduleinfo->visibleoncoursepage = 0;
     $moduleinfo->idnumber = $idnumber;
     $moduleinfo->cmidnumber = $idnumber;
@@ -1222,7 +1232,8 @@ function skilland_create_topic_scorm_module(
     $moduleinfo->scormtype = SCORM_TYPE_LOCAL;
     $moduleinfo->packagefile = $draftitemid;
     $moduleinfo->version = 'SCORM_1.2';
-    // The Skilland activity owns the grade (SKL-668): the hidden SCORM keeps no grade item.
+    // The Skilland activity owns the grade (SKL-668): the SCORM's grade item, which mod_scorm
+    // always keeps, is worth 0.
     $moduleinfo->maxgrade = 0;
     $moduleinfo->grademethod = GRADEHIGHEST;
     $moduleinfo->whatgrade = HIGHESTATTEMPT;
@@ -1272,7 +1283,7 @@ function skilland_create_topic_scorm_module(
         set_coursemodule_visible($cmid, 1, 0);
     }
 
-    logger::debug('SCORM', 'Created SCORM activity with cmid ' . $cmid . ' (stealth mode)');
+    logger::debug('SCORM', 'Created SCORM activity with cmid ' . $cmid . ' in its own section');
 
     return $cmid;
 }
@@ -1302,6 +1313,106 @@ function skilland_delete_scorm_module(int $cmid): void {
     } catch (\Throwable $e) {
         debugging(
             'mod_skilland: could not delete SCORM course module ' . $cmid . ': ' . $e->getMessage(),
+            DEBUG_DEVELOPER
+        );
+    }
+}
+
+/**
+ * The section that holds an activity's topic SCORM, created when missing.
+ *
+ * The section is delegated to mod_skilland (see mod_skilland\courseformat\sectiondelegate), so
+ * neither the course page nor the course index lists it or the SCORM inside it.
+ *
+ * @param stdClass $course The Moodle course record.
+ * @param int $skillandid The skilland activity id.
+ * @return section_info The activity's section.
+ */
+function skilland_scorm_section(stdClass $course, int $skillandid): section_info {
+    $component = \mod_skilland\courseformat\sectiondelegate::COMPONENT;
+
+    $section = get_fast_modinfo($course)->get_section_info_by_component($component, $skillandid);
+    if ($section) {
+        return $section;
+    }
+
+    return \core_courseformat\formatactions::section($course)->create_delegated(
+        $component,
+        $skillandid,
+        (object) ['name' => get_string('scorm_section_name', 'mod_skilland'), 'visible' => 1]
+    );
+}
+
+/**
+ * Move an activity's topic SCORM into the activity's own section when it is elsewhere.
+ *
+ * SCORMs provisioned before 1.0.0 sit next to the activity as stealth modules, which a site
+ * without "Allow stealth activities" shows to students. Never throws: a failure is logged and
+ * the SCORM stays where it was.
+ *
+ * @param stdClass $skilland The skilland activity record.
+ * @return bool True when the SCORM is in the activity's section afterwards.
+ */
+function skilland_move_scorm_to_own_section(stdClass $skilland): bool {
+    if (empty($skilland->scormcmid)) {
+        return false;
+    }
+
+    try {
+        skilland_require_scorm_apis();
+
+        // Moodle 5.0's moveto_module() also reads modname, which a bare course_modules row lacks.
+        $scormcm = get_coursemodule_from_id('', (int) $skilland->scormcmid);
+        if (!$scormcm || (int) $scormcm->course !== (int) $skilland->course) {
+            return false;
+        }
+
+        $section = skilland_scorm_section(get_course((int) $skilland->course), (int) $skilland->id);
+        if ((int) $scormcm->section === (int) $section->id) {
+            return true;
+        }
+
+        moveto_module($scormcm, $section);
+        logger::debug('SCORM', 'Moved SCORM cmid ' . $scormcm->id . ' into the section of skilland id ' . $skilland->id);
+        return true;
+    } catch (\Throwable $e) {
+        logger::warn('SCORM', 'Could not move the SCORM of skilland id ' . $skilland->id .
+            ' into its own section: ' . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Delete an activity's SCORM section, never throwing.
+ *
+ * The section is deleted with whatever it still holds, which is only ever the activity's SCORM.
+ *
+ * @param int $courseid The course id.
+ * @param int $skillandid The skilland activity id.
+ */
+function skilland_delete_scorm_section(int $courseid, int $skillandid): void {
+    global $DB;
+
+    try {
+        $exists = $DB->record_exists('course_sections', [
+            'course' => $courseid,
+            'component' => \mod_skilland\courseformat\sectiondelegate::COMPONENT,
+            'itemid' => $skillandid,
+        ]);
+        if (!$exists) {
+            return;
+        }
+        $course = get_course($courseid);
+        $section = get_fast_modinfo($course)->get_section_info_by_component(
+            \mod_skilland\courseformat\sectiondelegate::COMPONENT,
+            $skillandid
+        );
+        if ($section) {
+            \core_courseformat\formatactions::section($course)->delete($section, true);
+        }
+    } catch (\Throwable $e) {
+        debugging(
+            'mod_skilland: could not delete the SCORM section of skilland id ' . $skillandid . ': ' . $e->getMessage(),
             DEBUG_DEVELOPER
         );
     }
@@ -1344,6 +1455,28 @@ function skilland_uninstall_cleanup(): void {
         }
     } catch (\Throwable $e) {
         debugging('mod_skilland: SCORM cleanup failed: ' . $e->getMessage(), DEBUG_NORMAL);
+    }
+
+    try {
+        $sections = $DB->get_records(
+            'course_sections',
+            ['component' => \mod_skilland\courseformat\sectiondelegate::COMPONENT],
+            '',
+            'id, course, itemid'
+        );
+        foreach ($sections as $section) {
+            $remaining = $DB->record_exists('course_modules', ['section' => $section->id]);
+            if (!$remaining) {
+                skilland_delete_scorm_section((int) $section->course, (int) $section->itemid);
+                continue;
+            }
+            // A SCORM the cleanup above keeps (adopted, or not owned by the plugin) stays reachable:
+            // its section becomes a regular section of the course.
+            $DB->update_record('course_sections', (object) ['id' => $section->id, 'component' => null, 'itemid' => null]);
+            rebuild_course_cache((int) $section->course, true);
+        }
+    } catch (\Throwable $e) {
+        debugging('mod_skilland: SCORM section cleanup failed: ' . $e->getMessage(), DEBUG_NORMAL);
     }
 
     $categoryid = 0;

@@ -1,7 +1,7 @@
 name: Moodle Plugin CI
 
 # Real Moodle PHPUnit and Behat suites (src/tests/), run by moodle-plugin-ci against a checked-out
-# Moodle. The stub suite (tests/phpunit/) stays in ci.yml; phpcs, phpdoc and validate run in the
+# Moodle. The stub suite (tests/phpunit/) stays in ci.yml; the moodle.org prechecks run in the
 # lint job below (SKL-691).
 
 on:
@@ -53,6 +53,12 @@ jobs:
           - php: '8.3'
             database: mariadb
             moodle-branch: MOODLE_405_STABLE
+          - php: '8.2'
+            database: pgsql
+            moodle-branch: MOODLE_500_STABLE
+          - php: '8.4'
+            database: mariadb
+            moodle-branch: MOODLE_500_STABLE
 
     steps:
       - name: Check out repository code
@@ -113,7 +119,7 @@ jobs:
         run: exit 1
 
   lint:
-    name: phpcs, phpdoc & validate (PHP 8.3, ${{ matrix.moodle-branch }})
+    name: Moodle prechecks (PHP 8.3, ${{ matrix.moodle-branch }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -132,6 +138,7 @@ jobs:
       matrix:
         include:
           - moodle-branch: MOODLE_405_STABLE
+          - moodle-branch: MOODLE_500_STABLE
 
     steps:
       - name: Check out repository code
@@ -173,6 +180,37 @@ jobs:
       - name: Validating (validate.php)
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci validate
+
+      # The three checks below complete the moodle.org plugins directory prechecks (SKL-1606).
+      - name: Check upgrade savepoints
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci savepoints
+
+      - name: Mustache Lint
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci mustache
+
+      - name: Grunt
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci grunt --max-lint-warnings 0
+
+      # amd/build must be Moodle's own grunt output (babel + source maps). moodle-plugin-ci restores
+      # the committed files after its check, so when it fails the build is regenerated here and
+      # uploaded: download the amd-build-* artifact and commit its files into src/amd/build/.
+      - name: Rebuild AMD with Moodle's grunt
+        if: ${{ failure() }}
+        run: |
+          source "$NVM_DIR/nvm.sh"
+          cd moodle
+          nvm use
+          npx grunt amd --root=mod/skilland
+
+      - name: Upload Moodle's AMD build
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: amd-build-${{ matrix.moodle-branch }}
+          path: moodle/mod/skilland/amd/build/
 
       - name: Mark cancelled jobs as failed
         if: ${{ cancelled() }}

@@ -1,3 +1,18 @@
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
  * Fullscreen player module for Skilland lessons.
  *
@@ -6,18 +21,18 @@
  * moves focus into the overlay when it opens.
  *
  * @module     mod_skilland/fullscreen_player
- * @copyright  2024
+ * @copyright  2024 Skilland <https://skilland.ai>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define([], function() {
+define(['core/log'], function(Log) {
     'use strict';
 
     /** @var {boolean} debug Whether debug logging is enabled */
     var debug = false;
 
     /**
-     * Log a message to console if debug mode is enabled.
+     * Log a debug message through core/log if debug mode is enabled.
      *
      * @param {string} message The message to log
      * @param {*} [data] Optional data to log
@@ -25,11 +40,33 @@ define([], function() {
     var log = function(message, data) {
         if (debug && window.console) {
             if (data !== undefined) {
-                console.log(message, data);
+                Log.debug(message, data);
             } else {
-                console.log(message);
+                Log.debug(message);
             }
         }
+    };
+
+    /**
+     * Hide every sibling of the given element from assistive technology and keyboard/Tab navigation.
+     *
+     * @param {HTMLElement} node The element whose siblings are hidden
+     * @returns {Node|null} The element's parent, the next step up the ancestor chain
+     */
+    var hideSiblings = function(node) {
+        var parent = node.parentNode;
+        if (parent && parent.children) {
+            Array.prototype.forEach.call(parent.children, function(sibling) {
+                if (sibling === node) {
+                    return;
+                }
+                sibling.setAttribute('aria-hidden', 'true');
+                if ('inert' in sibling) {
+                    sibling.inert = true;
+                }
+            });
+        }
+        return parent;
     };
 
     /**
@@ -42,19 +79,7 @@ define([], function() {
     var hideBackground = function(target) {
         var node = target;
         while (node && node !== document.body) {
-            var parent = node.parentNode;
-            if (parent && parent.children) {
-                Array.prototype.forEach.call(parent.children, function(sibling) {
-                    if (sibling === node) {
-                        return;
-                    }
-                    sibling.setAttribute('aria-hidden', 'true');
-                    if ('inert' in sibling) {
-                        sibling.inert = true;
-                    }
-                });
-            }
-            node = parent;
+            node = hideSiblings(node);
         }
     };
 

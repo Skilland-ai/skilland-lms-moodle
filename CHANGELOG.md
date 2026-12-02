@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project's version follows Moodle's `$plugin->release` in `src/version.php`
 (each build is also tagged with the numeric `$plugin->version`).
 
-## [0.9.66-beta]
+## [1.0.1]
 
 ### Added
 - "Update From Skilland" is offered when Skilland changes how it builds SCORM packages (a
@@ -20,6 +20,34 @@ and this project's version follows Moodle's `$plugin->release` in `src/version.p
 ### Fixed
 - Applying an update stores the signed content hash of the installed package. A migrated topic
   no longer keeps its retired Edukami hash, which made the next check report new content.
+
+## [1.0.0]
+
+First stable release, prepared for the moodle.org plugins directory (SKL-1606).
+
+### Added
+- Moodle 5.0 support: the plugin declares 4.5 to 5.0 and CI runs PHPUnit, Behat and the
+  directory prechecks on both.
+
+### Changed
+- `amd/build` ships Moodle's own grunt build (babel with source maps) instead of a separate
+  minification, and the AMD sources, `styles.css` and templates pass Moodle's ESLint, stylelint
+  and mustache checks. Debug messages in developer mode go through Moodle's `core/log`.
+- If the "update available" banner's strings fail to load, the banner is not shown (the
+  background check stays silent, as before).
+
+### Fixed
+- Students no longer see each topic's SCORM activity ("… (SCORM)") on the course page and in
+  the course index. The SCORM used to rely on stealth mode, which only works on sites with
+  "Allow stealth activities" turned on (off by default). It now lives in a section the Skilland
+  activity owns, which Moodle never lists; backup, restore, duplicate and the recycle bin carry
+  the section and its SCORM with the activity. An upgrade task moves existing SCORMs.
+- The activity description is shown once on the activity page (Moodle's activity header
+  already shows it).
+
+### Removed
+- The one-off Edukami migration tool (`cli/adopt_edukami.php`): every Edukami site has been
+  migrated. Adopted Edukami SCORM activities are still left in place on uninstall.
 
 ## [0.9.65-beta]
 

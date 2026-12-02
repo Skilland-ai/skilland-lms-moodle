@@ -270,6 +270,9 @@ class form_lesson_selection_test extends TestCase {
         if (!defined('MATURITY_BETA')) {
             define('MATURITY_BETA', 100);
         }
+        if (!defined('MATURITY_STABLE')) {
+            define('MATURITY_STABLE', 200);
+        }
         $plugin = new \stdClass();
         include realpath(__DIR__ . '/../../src') . '/version.php';
         $this->assertGreaterThanOrEqual(2026092603, $plugin->version);
@@ -360,6 +363,9 @@ class form_lesson_selection_test extends TestCase {
     public function test_version_bumped_for_skl_683(): void {
         if (!defined('MATURITY_BETA')) {
             define('MATURITY_BETA', 100);
+        }
+        if (!defined('MATURITY_STABLE')) {
+            define('MATURITY_STABLE', 200);
         }
         $plugin = new \stdClass();
         include realpath(__DIR__ . '/../../src') . '/version.php';
@@ -510,6 +516,9 @@ class form_lesson_selection_test extends TestCase {
     public function test_version_bumped_for_skl_688(): void {
         if (!defined('MATURITY_BETA')) {
             define('MATURITY_BETA', 100);
+        }
+        if (!defined('MATURITY_STABLE')) {
+            define('MATURITY_STABLE', 200);
         }
         $plugin = new \stdClass();
         include realpath(__DIR__ . '/../../src') . '/version.php';
