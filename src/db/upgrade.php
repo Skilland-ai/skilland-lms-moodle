@@ -334,5 +334,13 @@ function xmldb_skilland_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026100210, 'skilland');
     }
 
+    // For version 2026120101: every topic SCORM moves into a section its activity owns, which no
+    // course page lists, instead of relying on stealth mode that a default site turns off.
+    if ($oldversion < 2026120101) {
+        \core\task\manager::queue_adhoc_task(new \mod_skilland\task\move_scorms_to_own_sections(), true);
+
+        upgrade_mod_savepoint(true, 2026120101, 'skilland');
+    }
+
     return true;
 }

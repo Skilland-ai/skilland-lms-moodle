@@ -1,3 +1,18 @@
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
  * Skilland course mapping on the course settings page (SKL-664, SKL-681).
  *
@@ -6,16 +21,17 @@
  * stale mapping visible with a warning, and inserts a "Go to Skilland" button above the field.
  *
  * @module     mod_skilland/course_mapping
- * @copyright  2024
+ * @copyright  2024 Skilland <https://skilland.ai>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], function(Ajax, Notification, StringLoader) {
+define(['core/ajax', 'core/log', 'core/notification', 'mod_skilland/local/string_loader'],
+        function(Ajax, Log, Notification, StringLoader) {
 
-    /** @var {boolean} debug Whether devmode console logging is enabled */
+    /** @var {boolean} debug Whether devmode debug logging is enabled */
     var debug = false;
 
-    // core/str fills {$a} with String.replace, which reads "$&" or "$'" in the value as a pattern,
+    // The core/str module fills {$a} with String.replace, which reads "$&" or "$'" in the value as a pattern,
     // so runtime values go in through these placeholders and a literal split/join instead.
     /** @var {string} namePlaceholder Stands for the Moodle course name in the confirmation body */
     var namePlaceholder = '__SKILLAND_COURSE_NAME__';
@@ -44,11 +60,11 @@ define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], f
     ];
 
     /**
-     * Log to the console, only when the plugin's devmode setting is on.
+     * Log a debug message through core/log, only when the plugin's devmode setting is on.
      */
     function log() {
         if (debug && window.console) {
-            console.log.apply(console, arguments);
+            Log.debug.apply(Log, arguments);
         }
     }
 
@@ -151,7 +167,9 @@ define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], f
         container.appendChild(select);
         container.appendChild(createBtn);
 
-        // Falls back to the plain text input, still the only submitted control.
+        /**
+         * Fall back to the plain text input, still the only submitted control.
+         */
         function restoreTextInput() {
             if (container.parentNode) {
                 container.parentNode.removeChild(container);
@@ -161,6 +179,12 @@ define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], f
             fieldInput.style.display = '';
         }
 
+        /**
+         * Add a course to the dropdown, select it and drop any stale-mapping warning.
+         *
+         * @param {string} id The Skilland course id
+         * @param {string} text The option label
+         */
         function selectCourse(id, text) {
             var option = document.createElement('option');
             option.value = id;
@@ -173,43 +197,55 @@ define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], f
             }
         }
 
+        /**
+         * Ask for confirmation, then create and link a Skilland course.
+         */
         function onCreateClick() {
             var body = escapeHtml(strings.confirmBody).split(namePlaceholder).join(escapeHtml(courseName));
             if (linked) {
                 body += ' ' + escapeHtml(strings.confirmReplace);
             }
+            // Set once the teacher confirms, so the catch below tells a cancel from a failed request.
+            var confirmed = false;
             Notification.saveCancelPromise(
                 escapeHtml(strings.confirmTitle),
                 body,
                 escapeHtml(strings.confirmYes)
             ).then(function() {
+                confirmed = true;
                 createBtn.disabled = true;
                 createBtn.textContent = strings.creatingCourse;
                 return Ajax.call([{
                     methodname: 'mod_skilland_create_course_ajax',
                     args: {moodlecourseid: moodleCourseId}
-                }])[0].then(function(resp) {
-                    if (resp.error) {
-                        Notification.addNotification({
-                            message: escapeHtml(strings.errorCreateCourse.split(errorPlaceholder).join(resp.error)),
-                            type: 'error'
-                        });
-                        return;
-                    }
-                    selectCourse(resp.skillid, resp.name);
-                    linked = true;
-                }).catch(function() {
+                }])[0];
+            }).then(function(resp) {
+                if (resp.error) {
                     Notification.addNotification({
-                        message: strings.errorCreateCourseFailed,
+                        message: escapeHtml(strings.errorCreateCourse.split(errorPlaceholder).join(resp.error)),
                         type: 'error'
                     });
-                }).then(function() {
+                    return resp;
+                }
+                selectCourse(resp.skillid, resp.name);
+                linked = true;
+                return resp;
+            }).catch(function() {
+                if (!confirmed) {
+                    log('Skilland: course creation cancelled');
+                    return;
+                }
+                Notification.addNotification({
+                    message: strings.errorCreateCourseFailed,
+                    type: 'error'
+                });
+            }).then(function() {
+                if (confirmed) {
                     createBtn.textContent = strings.createInSkilland;
                     createBtn.disabled = false;
-                });
-            }, function() {
-                log('Skilland: course creation cancelled');
-            });
+                }
+                return confirmed;
+            }).catch(Notification.exception);
         }
 
         createBtn.addEventListener('click', onCreateClick);
@@ -227,7 +263,7 @@ define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], f
                     message: escapeHtml(strings.errorFetchCoursesDetail.split(errorPlaceholder).join(response.error)),
                     type: 'error'
                 });
-                return;
+                return response;
             }
 
             while (select.firstChild) {
@@ -274,6 +310,7 @@ define(['core/ajax', 'core/notification', 'mod_skilland/local/string_loader'], f
             }
 
             createBtn.disabled = false;
+            return response;
         }).catch(function(error) {
             log('Skilland: AJAX error', error && error.message);
             restoreTextInput();

@@ -1,3 +1,18 @@
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
  * SCORM provisioning module for Skilland.
  *
@@ -5,11 +20,11 @@
  * Provisions one topic-level SCORM package per activity.
  *
  * @module     mod_skilland/provision_scorm
- * @copyright  2024
+ * @copyright  2024 Skilland <https://skilland.ai>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define(['jquery', 'core/ajax', 'core/notification', 'core/str'], function($, Ajax, Notification, Str) {
+define(['jquery', 'core/ajax', 'core/log', 'core/notification', 'core/str'], function($, Ajax, Log, Notification, Str) {
 
     /** @var {boolean} debug Whether debug logging is enabled */
     var debug = false;
@@ -39,7 +54,7 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str'], function($, Aja
     var unknownErrorText = null;
 
     /**
-     * Log a message to console if debug mode is enabled.
+     * Log a debug message through core/log if debug mode is enabled.
      *
      * @param {string} message The message to log
      * @param {*} [data] Optional data to log
@@ -47,9 +62,9 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str'], function($, Aja
     var log = function(message, data) {
         if (debug && window.console) {
             if (data !== undefined) {
-                console.log(message, data);
+                Log.debug(message, data);
             } else {
-                console.log(message);
+                Log.debug(message);
             }
         }
     };

@@ -164,7 +164,7 @@ class view_templates_test extends TestCase {
         $this->assertStringContainsString('class="skilland-fullscreen-close" title="back_to_lessons" ' .
             'aria-label="back_to_lessons">×</a>', $html);
         $this->assertStringContainsString('<iframe src="/mod/scorm/player.php?scoid=111&amp;cm=40&amp;mode=normal' .
-            '&amp;newattempt=off&amp;display=popup" class="skilland-fullscreen-iframe" allowfullscreen="true" ' .
+            '&amp;newattempt=off&amp;display=popup" class="skilland-fullscreen-iframe" allowfullscreen ' .
             'allow="fullscreen" title="Say &quot;hi&quot; &amp; &lt;go&gt;"></iframe>', $html);
         $this->assertStringContainsString('<a href="/mod/skilland/view.php?id=2&amp;play=10" ' .
             'class="skilland-fullscreen-nav-prev" aria-label="aria_previous_lesson">', $html);

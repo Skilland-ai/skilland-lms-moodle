@@ -101,7 +101,9 @@ class restore_skilland_activity_task extends restore_activity_task {
      * duplicate, or a restore that left it out) is a new package provisioned from the API.
      */
     public function after_restore() {
-        global $DB;
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/mod/skilland/locallib.php');
 
         $skillandid = $this->get_activityid();
         $skilland = $DB->get_record('skilland', ['id' => $skillandid]);
@@ -124,7 +126,10 @@ class restore_skilland_activity_task extends restore_activity_task {
 
         $this->map_lesson_scos($skilland);
 
-        if (empty($skilland->scormcmid) && !empty($skilland->skilland_topicid)) {
+        if (!empty($skilland->scormcmid)) {
+            // A backup made before 1.0.0 restores the SCORM next to the activity.
+            skilland_move_scorm_to_own_section($skilland);
+        } else if (!empty($skilland->skilland_topicid)) {
             $this->reprovision_scorm($skilland);
         }
     }
