@@ -3,8 +3,8 @@
  *
  * When loaded on the activity view page, queries the Skilland API via a
  * Moodle web service to compare the current content hash against the
- * stored snapshot. If content has changed, displays a banner with a
- * manual update button.
+ * stored snapshot. If content has changed, or only the package format
+ * Skilland builds (SKL-1578), displays a banner with a manual update button.
  *
  * @module     mod_skilland/check_updates
  * @copyright  2024
@@ -35,8 +35,9 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'mod_skilland/lo
                 skillandid: skillandId
             },
             done: function(response) {
-                if (response.isstale) {
-                    showUpdateBanner(skillandId, cmId, response.contenthash, response.studentattemptcount || 0);
+                if (response.isstale || response.formatupdate) {
+                    showUpdateBanner(skillandId, cmId, response.contenthash, response.studentattemptcount || 0,
+                        !!response.formatupdate);
                 }
             },
             fail: function() {
@@ -76,11 +77,12 @@ define(['jquery', 'core/ajax', 'core/notification', 'core/str', 'mod_skilland/lo
      * @param {number} cmId
      * @param {string} newHash
      * @param {number} studentCount Students with progress on this topic that an update would delete.
+     * @param {boolean} formatOnly Only the package format changed, not the content (SKL-1578).
      */
-    var showUpdateBanner = function(skillandId, cmId, newHash, studentCount) {
+    var showUpdateBanner = function(skillandId, cmId, newHash, studentCount, formatOnly) {
         StringLoader.loadStrings([
-            {name: 'title', key: 'update_available'},
-            {name: 'desc', key: 'update_available_desc'},
+            {name: 'title', key: formatOnly ? 'format_update_available' : 'update_available'},
+            {name: 'desc', key: formatOnly ? 'format_update_available_desc' : 'update_available_desc'},
             {name: 'buttonText', key: 'update_from_skilland'},
             {name: 'confirmTitle', key: 'update_confirm_title'},
             {name: 'confirmMessage', key: 'update_confirm_message'},

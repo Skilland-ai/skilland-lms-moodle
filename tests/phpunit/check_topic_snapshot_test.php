@@ -138,7 +138,7 @@ class check_topic_snapshot_test extends TestCase {
         $this->assertTrue($result['isstale']);
         $this->assertSame('new-hash', $result['contenthash']);
         $this->assertNull($result['error'] ?? null);
-        $this->assertSame(['https://localhost:8000/api/moodle/topics/topic-a1/scorm-hash'],
+        $this->assertSame(['https://localhost:8000/api/moodle/topics/topic-a1/scorm-hash?snapshot=old-hash'],
             $GLOBALS['_test_curl_requests']);
         $this->assertContains('Authorization: Bearer key1', $GLOBALS['_test_curl_last']['headers']);
     }
@@ -164,7 +164,7 @@ class check_topic_snapshot_test extends TestCase {
 
         $this->assertSame('', $result['contenthash']);
         $this->assertSame('Could not reach Skilland API', $result['error']);
-        $this->assertSame(['https://localhost:8000/api/moodle/topics/topic-a1/scorm-hash'],
+        $this->assertSame(['https://localhost:8000/api/moodle/topics/topic-a1/scorm-hash?snapshot=old-hash'],
             $GLOBALS['_test_curl_requests']);
     }
 
@@ -179,7 +179,61 @@ class check_topic_snapshot_test extends TestCase {
         $this->assertFalse($result['isstale']);
         $this->assertSame('', $result['contenthash']);
         $this->assertSame('Could not reach Skilland API', $result['error']);
-        $this->assertSame(['https://app.skilland.test/api/moodle/topics/topic-a1/scorm-hash'],
+        $this->assertSame(['https://app.skilland.test/api/moodle/topics/topic-a1/scorm-hash?snapshot=old-hash'],
             $GLOBALS['_test_curl_requests']);
+    }
+
+    // ---------------------------------------------------------------
+    // Format-only updates (SKL-1578)
+    // ---------------------------------------------------------------
+
+    public function test_without_format_update_in_the_answer_reports_none(): void {
+        $this->db->get_manager()->set_table_exists('scorm_attempt', false);
+        $GLOBALS['_test_curl_responses'] = [self::rest(200, self::hash_body('new-hash'))];
+
+        $result = $this->execute_clean();
+
+        $this->assertTrue($result['isstale']);
+        $this->assertFalse($result['formatupdate']);
+    }
+
+    public function test_reports_a_format_update_for_a_native_topic(): void {
+        $this->db->get_manager()->set_table_exists('scorm_attempt', false);
+        $GLOBALS['_test_curl_responses'] = [self::rest(200, ['formatUpdate' => true] + self::hash_body('new-hash'))];
+
+        $result = $this->execute_clean();
+
+        $this->assertTrue($result['isstale']);
+        $this->assertTrue($result['formatupdate']);
+        $this->assertSame('new-hash', $result['contenthash']);
+    }
+
+    public function test_reports_a_format_update_for_a_migrated_topic_that_keeps_its_hash(): void {
+        $this->db->get_manager()->set_table_exists('scorm_attempt', false);
+        $GLOBALS['_test_curl_responses'] = [self::rest(200, ['formatUpdate' => true] + self::hash_body('old-hash'))];
+
+        $result = $this->execute_clean();
+
+        $this->assertFalse($result['isstale']);
+        $this->assertTrue($result['formatupdate']);
+    }
+
+    public function test_sends_no_snapshot_and_reports_no_format_update_without_a_stored_hash(): void {
+        $this->db->get_manager()->set_table_exists('scorm_attempt', false);
+        $this->db->update_record('skilland', (object) ['id' => self::SKILLAND_ID, 'snapshotid' => '']);
+        $GLOBALS['_test_curl_responses'] = [self::rest(200, ['formatUpdate' => true] + self::hash_body('new-hash'))];
+
+        $result = $this->execute_clean();
+
+        $this->assertFalse($result['formatupdate']);
+        $this->assertSame(['https://localhost:8000/api/moodle/topics/topic-a1/scorm-hash'],
+            $GLOBALS['_test_curl_requests']);
+    }
+
+    public function test_an_unreachable_api_reports_no_format_update(): void {
+        $this->db->get_manager()->set_table_exists('scorm_attempt', false);
+        $GLOBALS['_test_curl_responses'] = [self::rest(404)];
+
+        $this->assertFalse($this->execute_clean()['formatupdate']);
     }
 }
