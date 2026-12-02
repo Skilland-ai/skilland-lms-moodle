@@ -1346,8 +1346,6 @@ function skilland_scorm_section(stdClass $course, int $skillandid): section_info
  * @return bool True when the SCORM is in the activity's section afterwards.
  */
 function skilland_move_scorm_to_own_section(stdClass $skilland): bool {
-    global $DB;
-
     if (empty($skilland->scormcmid)) {
         return false;
     }
@@ -1355,7 +1353,8 @@ function skilland_move_scorm_to_own_section(stdClass $skilland): bool {
     try {
         skilland_require_scorm_apis();
 
-        $scormcm = $DB->get_record('course_modules', ['id' => $skilland->scormcmid]);
+        // Moodle 5.0's moveto_module() also reads modname, which a bare course_modules row lacks.
+        $scormcm = get_coursemodule_from_id('', (int) $skilland->scormcmid);
         if (!$scormcm || (int) $scormcm->course !== (int) $skilland->course) {
             return false;
         }
