@@ -1224,7 +1224,7 @@ function skilland_create_topic_scorm_module(
     $moduleinfo->scormtype = SCORM_TYPE_LOCAL;
     $moduleinfo->packagefile = $draftitemid;
     $moduleinfo->version = 'SCORM_1.2';
-    // The Skilland activity owns the grade (SKL-668): the hidden SCORM keeps no grade item.
+    // The Skilland activity owns the grade (SKL-668): the SCORM's grade item is worth 0 and hidden.
     $moduleinfo->maxgrade = 0;
     $moduleinfo->grademethod = GRADEHIGHEST;
     $moduleinfo->whatgrade = HIGHESTATTEMPT;
@@ -1274,9 +1274,47 @@ function skilland_create_topic_scorm_module(
         set_coursemodule_visible($cmid, 1, 0);
     }
 
+    skilland_hide_scorm_grade_item($cmid);
+
     logger::debug('SCORM', 'Created SCORM activity with cmid ' . $cmid . ' in its own section');
 
     return $cmid;
+}
+
+/**
+ * Hide the grade item of a topic SCORM, never throwing.
+ *
+ * The Skilland activity owns the grade (SKL-668), but mod_scorm always keeps a grade item, a
+ * 0-point one here, and recreates it whenever a lesson is tracked, so it cannot be deleted. Hidden,
+ * it stays out of every student's grades; mod_scorm's later updates keep the flag.
+ *
+ * @param int $scormcmid The SCORM course module id.
+ */
+function skilland_hide_scorm_grade_item(int $scormcmid): void {
+    global $DB;
+
+    try {
+        $cm = $DB->get_record('course_modules', ['id' => $scormcmid], 'id, course, instance');
+        if (!$cm) {
+            return;
+        }
+        skilland_require_gradelib();
+        if (!class_exists('grade_item')) {
+            return;
+        }
+        $item = \grade_item::fetch([
+            'courseid' => $cm->course,
+            'itemtype' => 'mod',
+            'itemmodule' => 'scorm',
+            'iteminstance' => $cm->instance,
+            'itemnumber' => 0,
+        ]);
+        if ($item && !$item->is_hidden()) {
+            $item->set_hidden(1);
+        }
+    } catch (\Throwable $e) {
+        logger::warn('SCORM', 'Could not hide the grade item of SCORM cmid ' . $scormcmid . ': ' . $e->getMessage());
+    }
 }
 
 /**
@@ -1457,7 +1495,15 @@ function skilland_uninstall_cleanup(): void {
             'id, course, itemid'
         );
         foreach ($sections as $section) {
-            skilland_delete_scorm_section((int) $section->course, (int) $section->itemid);
+            $remaining = $DB->record_exists('course_modules', ['section' => $section->id]);
+            if (!$remaining) {
+                skilland_delete_scorm_section((int) $section->course, (int) $section->itemid);
+                continue;
+            }
+            // A SCORM the cleanup above keeps (adopted, or not owned by the plugin) stays reachable:
+            // its section becomes a regular section of the course.
+            $DB->update_record('course_sections', (object) ['id' => $section->id, 'component' => null, 'itemid' => null]);
+            rebuild_course_cache((int) $section->course, true);
         }
     } catch (\Throwable $e) {
         debugging('mod_skilland: SCORM section cleanup failed: ' . $e->getMessage(), DEBUG_NORMAL);

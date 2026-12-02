@@ -76,6 +76,13 @@ final class uninstall_test extends skilland_testcase {
             $this->assertTrue($DB->record_exists('scorm', ['id' => $scormid]));
         }
 
+        // No section stays delegated to the removed plugin; a kept SCORM sits in a regular section.
+        $this->assertFalse($DB->record_exists('course_sections', ['component' => 'mod_skilland']));
+        foreach ($preserved as [$cmid]) {
+            $sectionid = $DB->get_field('course_modules', 'section', ['id' => $cmid]);
+            $this->assertNull($DB->get_field('course_sections', 'component', ['id' => $sectionid]));
+        }
+
         // Moodle calls this hook before its own direct removal of Skilland's module records.
         $this->assertTrue($DB->record_exists('course_modules', ['id' => $linked->cmid]));
     }

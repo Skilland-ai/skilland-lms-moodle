@@ -36,6 +36,7 @@ require_once(__DIR__ . '/skilland_testcase.php');
  * @covers     ::skilland_scorm_section
  * @covers     ::skilland_move_scorm_to_own_section
  * @covers     ::skilland_delete_scorm_section
+ * @covers     ::skilland_hide_scorm_grade_item
  * @covers     \mod_skilland\task\move_scorms_to_own_sections
  */
 final class scorm_section_test extends skilland_testcase {
@@ -129,6 +130,7 @@ final class scorm_section_test extends skilland_testcase {
         $this->provision($skilland);
 
         course_delete_module($skilland->cmid);
+        $this->take_debugging();
 
         $this->assertNull($this->own_section($skilland));
         $this->assertSame([], $this->scorm_cmids($course->id));
@@ -152,7 +154,8 @@ final class scorm_section_test extends skilland_testcase {
 
         $section = $this->own_section($skilland);
         $this->assertNotNull($section);
-        $this->assertSame((int) $section->id, (int) get_fast_modinfo($course->id)->get_cm($scormcmid)->section);
+        $scormsection = (int) $DB->get_field('course_modules', 'section', ['id' => $scormcmid]);
+        $this->assertSame((int) $section->id, $scormsection);
         $this->assert_student_sees_no_scorm($course->id);
     }
 
@@ -164,15 +167,27 @@ final class scorm_section_test extends skilland_testcase {
         $this->provision($skilland);
         $downloads = count($this->client->downloads);
 
-        $bc = new \backup_controller(\backup::TYPE_1COURSE, $course->id, \backup::FORMAT_MOODLE,
-            \backup::INTERACTIVE_NO, \backup::MODE_IMPORT, $USER->id);
+        $bc = new \backup_controller(
+            \backup::TYPE_1COURSE,
+            $course->id,
+            \backup::FORMAT_MOODLE,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_IMPORT,
+            $USER->id
+        );
         $backupid = $bc->get_backupid();
         $bc->execute_plan();
         $bc->destroy();
 
         $newcourseid = (int) \restore_dbops::create_new_course('Restored', 'RESTORED', $course->category);
-        $rc = new \restore_controller($backupid, $newcourseid, \backup::INTERACTIVE_NO, \backup::MODE_IMPORT,
-            $USER->id, \backup::TARGET_NEW_COURSE);
+        $rc = new \restore_controller(
+            $backupid,
+            $newcourseid,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_IMPORT,
+            $USER->id,
+            \backup::TARGET_NEW_COURSE
+        );
         $this->assertTrue($rc->execute_precheck());
         $rc->execute_plan();
         $rc->destroy();
@@ -180,7 +195,8 @@ final class scorm_section_test extends skilland_testcase {
         $restored = $DB->get_record('skilland', ['course' => $newcourseid], '*', MUST_EXIST);
         $section = $this->own_section($restored);
         $this->assertNotNull($section);
-        $this->assertSame((int) $section->id, (int) get_fast_modinfo($newcourseid)->get_cm($restored->scormcmid)->section);
+        $scormsection = (int) $DB->get_field('course_modules', 'section', ['id' => $restored->scormcmid]);
+        $this->assertSame((int) $section->id, $scormsection);
         $this->assertCount(1, $this->delegated_sections($newcourseid));
         $this->assertSame($downloads, count($this->client->downloads), 'The SCORM is restored, not rebuilt');
         $this->assert_student_sees_no_scorm($newcourseid);
@@ -198,6 +214,32 @@ final class scorm_section_test extends skilland_testcase {
         $this->assertNotNull($this->own_section($copy));
         $this->assertNotEquals($this->own_section($skilland)->id, $this->own_section($copy)->id);
         $this->assert_student_sees_no_scorm($course->id);
+    }
+
+    public function test_the_scorm_grade_item_is_hidden_and_the_task_hides_old_ones(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/gradelib.php');
+
+        $course = $this->getDataGenerator()->create_course();
+        $skilland = $this->create_activity($course);
+        $scormcmid = $this->provision($skilland);
+        $scormid = (int) $DB->get_field('course_modules', 'instance', ['id' => $scormcmid]);
+        $conditions = [
+            'courseid' => $course->id,
+            'itemtype' => 'mod',
+            'itemmodule' => 'scorm',
+            'iteminstance' => $scormid,
+            'itemnumber' => 0,
+        ];
+
+        $this->assertTrue(\grade_item::fetch($conditions)->is_hidden());
+
+        // A SCORM provisioned before 1.0.0 shows its grade item: the upgrade task hides it.
+        \grade_item::fetch($conditions)->set_hidden(0);
+        (new task\move_scorms_to_own_sections())->execute();
+        $this->expectOutputRegex('/SCORM/');
+
+        $this->assertTrue(\grade_item::fetch($conditions)->is_hidden());
     }
 
     /**

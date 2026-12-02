@@ -27,6 +27,8 @@ First stable release, prepared for the moodle.org plugins directory (SKL-1606).
   "Allow stealth activities" turned on (off by default). It now lives in a section the Skilland
   activity owns, which Moodle never lists; backup, restore, duplicate and the recycle bin carry
   the section and its SCORM with the activity. An upgrade task moves existing SCORMs.
+- The hidden SCORM's 0-point grade item no longer shows in students' grades: it is hidden,
+  and the upgrade task hides existing ones. The Skilland activity keeps the grade.
 - The activity description is shown once on the activity page (Moodle's activity header
   already shows it).
 

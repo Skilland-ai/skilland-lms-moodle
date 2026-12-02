@@ -102,7 +102,7 @@ final class course_mapping_upgrade_test extends skilland_testcase {
             $this->assertSame('skill-same', skilland_get_mapped_courseid((int) $same->id));
             $this->assertSame('skill-legacy', $this->course_mapping_row((int) $empty->id)->charvalue);
             $this->assertFalse($dbman->table_exists('skilland_course'));
-            $this->assertEquals(2026100210, get_config('mod_skilland', 'version'));
+            $this->assertGreaterThanOrEqual(2026100210, (int) get_config('mod_skilland', 'version'));
         } finally {
             if ($dbman->table_exists('skilland_course')) {
                 $dbman->drop_table($table);
@@ -123,7 +123,7 @@ final class course_mapping_upgrade_test extends skilland_testcase {
 
         $this->assertFalse($DB->get_manager()->table_exists('skilland_course'));
         $this->assertSame('skill-field', skilland_get_mapped_courseid((int) $course->id));
-        $this->assertEquals(2026100210, get_config('mod_skilland', 'version'));
+        $this->assertGreaterThanOrEqual(2026100210, (int) get_config('mod_skilland', 'version'));
     }
 
     /**

@@ -22,7 +22,7 @@ require_once(__DIR__ . '/../../locallib.php');
 
 /**
  * Ad-hoc task, queued by the 2026120101 upgrade, that moves every topic SCORM into the section
- * its Skilland activity owns.
+ * its Skilland activity owns and hides the SCORM's grade item.
  *
  * Before 1.0.0 the SCORM sat next to the activity as a stealth module, which a site without
  * "Allow stealth activities" lists to students. An activity whose move fails keeps its SCORM
@@ -61,6 +61,7 @@ class move_scorms_to_own_sections extends \core\task\adhoc_task {
             if (skilland_move_scorm_to_own_section($skilland)) {
                 $moved++;
             }
+            skilland_hide_scorm_grade_item((int) $skilland->scormcmid);
         }
         mtrace('mod_skilland: ' . $moved . ' of ' . count($activities) . ' SCORM(s) in their own section');
     }
