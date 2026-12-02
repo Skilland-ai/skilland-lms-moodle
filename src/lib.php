@@ -412,6 +412,9 @@ function skilland_delete_instance($id) {
         }
     }
 
+    require_once(__DIR__ . '/locallib.php');
+    skilland_delete_scorm_section((int) ($skilland->course ?? 0), (int) $skilland->id);
+
     // Progress rows and the grade item go with the activity (SKL-668).
     $DB->delete_records('skilland_progress', ['skillandid' => $id]);
     if ((int) ($skilland->grade ?? 0) > 0) {

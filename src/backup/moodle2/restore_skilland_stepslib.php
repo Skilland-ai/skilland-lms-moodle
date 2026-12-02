@@ -49,6 +49,7 @@ class restore_skilland_activity_structure_step extends restore_activity_structur
         require_once($CFG->dirroot . '/mod/skilland/locallib.php');
 
         $data = (object)$data;
+        $oldid = (int) $data->id;
         $data->course = $this->get_courseid();
 
         // Apply date offsets to all timestamp fields.
@@ -95,6 +96,9 @@ class restore_skilland_activity_structure_step extends restore_activity_structur
 
         $newitemid = $DB->insert_record('skilland', $data);
         $this->apply_activity_instance($newitemid);
+
+        // The activity's SCORM section is restored after it, delegated to the new instance.
+        $this->set_delegated_section_mapping(\mod_skilland\courseformat\sectiondelegate::COMPONENT, $oldid, $newitemid);
     }
 
     /**

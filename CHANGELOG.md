@@ -21,6 +21,15 @@ First stable release, prepared for the moodle.org plugins directory (SKL-1606).
 - If the "update available" banner's strings fail to load, the banner is not shown (the
   background check stays silent, as before).
 
+### Fixed
+- Students no longer see each topic's SCORM activity ("… (SCORM)") on the course page and in
+  the course index. The SCORM used to rely on stealth mode, which only works on sites with
+  "Allow stealth activities" turned on (off by default). It now lives in a section the Skilland
+  activity owns, which Moodle never lists; backup, restore, duplicate and the recycle bin carry
+  the section and its SCORM with the activity. An upgrade task moves existing SCORMs.
+- The activity description is shown once on the activity page (Moodle's activity header
+  already shows it).
+
 ### Removed
 - The one-off Edukami migration tool (`cli/adopt_edukami.php`): every Edukami site has been
   migrated. Adopted Edukami SCORM activities are still left in place on uninstall.

@@ -19,8 +19,8 @@
  *
  * The activity opens natively in the app: the course module handler calls
  * mod_skilland\output\mobile::mobile_course_view(), which renders templates/mobile_view.mustache.
- * No offline functions are declared: the lesson list is live progress and the topic SCORM is a
- * stealth module the app cannot download from the course page.
+ * No offline functions are declared: the lesson list is live progress and the topic SCORM sits in
+ * a hidden section the app does not list.
  *
  * @package    mod_skilland
  * @copyright  2026 Skilland <https://skilland.ai>

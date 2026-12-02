@@ -64,7 +64,7 @@ The activity opens natively in the Moodle App (4.5 and later) when the site has 
 
 Limitations:
 - The lesson list needs a connection: it is live progress and is not stored for offline use.
-- Lessons are not available offline. The topic SCORM is a hidden (stealth) module the app cannot download from the course page, so a lesson needs a connection to start.
+- Lessons are not available offline. The topic SCORM sits in a hidden section the app does not list, so a lesson needs a connection to start.
 
 ---
 

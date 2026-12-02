@@ -83,11 +83,6 @@ if ($play > 0) {
 // Default: Show lesson list.
 echo $OUTPUT->header();
 
-// Activity intro/description.
-if (!empty($skilland->intro)) {
-    echo $OUTPUT->box(format_module_intro('skilland', $skilland, $cm->id), 'generalbox', 'intro');
-}
-
 // Check if SCORM is provisioned for this topic.
 if (empty($skilland->scormcmid)) {
     // SCORM not yet provisioned - show provision button for teachers.
