@@ -36,7 +36,6 @@ require_once(__DIR__ . '/skilland_testcase.php');
  * @covers     ::skilland_scorm_section
  * @covers     ::skilland_move_scorm_to_own_section
  * @covers     ::skilland_delete_scorm_section
- * @covers     ::skilland_hide_scorm_grade_item
  * @covers     \mod_skilland\task\move_scorms_to_own_sections
  */
 final class scorm_section_test extends skilland_testcase {
@@ -214,32 +213,6 @@ final class scorm_section_test extends skilland_testcase {
         $this->assertNotNull($this->own_section($copy));
         $this->assertNotEquals($this->own_section($skilland)->id, $this->own_section($copy)->id);
         $this->assert_student_sees_no_scorm($course->id);
-    }
-
-    public function test_the_scorm_grade_item_is_hidden_and_the_task_hides_old_ones(): void {
-        global $CFG, $DB;
-        require_once($CFG->libdir . '/gradelib.php');
-
-        $course = $this->getDataGenerator()->create_course();
-        $skilland = $this->create_activity($course);
-        $scormcmid = $this->provision($skilland);
-        $scormid = (int) $DB->get_field('course_modules', 'instance', ['id' => $scormcmid]);
-        $conditions = [
-            'courseid' => $course->id,
-            'itemtype' => 'mod',
-            'itemmodule' => 'scorm',
-            'iteminstance' => $scormid,
-            'itemnumber' => 0,
-        ];
-
-        $this->assertTrue(\grade_item::fetch($conditions)->is_hidden());
-
-        // A SCORM provisioned before 1.0.0 shows its grade item: the upgrade task hides it.
-        \grade_item::fetch($conditions)->set_hidden(0);
-        (new task\move_scorms_to_own_sections())->execute();
-        $this->expectOutputRegex('/SCORM/');
-
-        $this->assertTrue(\grade_item::fetch($conditions)->is_hidden());
     }
 
     /**

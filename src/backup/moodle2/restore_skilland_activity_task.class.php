@@ -127,9 +127,8 @@ class restore_skilland_activity_task extends restore_activity_task {
         $this->map_lesson_scos($skilland);
 
         if (!empty($skilland->scormcmid)) {
-            // A backup made before 1.0.0 restores the SCORM next to the activity, its grade item shown.
+            // A backup made before 1.0.0 restores the SCORM next to the activity.
             skilland_move_scorm_to_own_section($skilland);
-            skilland_hide_scorm_grade_item((int) $skilland->scormcmid);
         } else if (!empty($skilland->skilland_topicid)) {
             $this->reprovision_scorm($skilland);
         }
