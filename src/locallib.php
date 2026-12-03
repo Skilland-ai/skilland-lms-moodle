@@ -1073,8 +1073,9 @@ function skilland_scorm_module_name(string $name, bool $hidelabels = false): str
 /**
  * Rename the hidden topic SCORM after the Skilland activity, honouring hidelabels.
  *
- * Updates scorm.name when it differs from the expected name, refreshes the SCORM grade item so
- * the gradebook follows, and rebuilds the course cache. A missing SCORM is a no-op.
+ * Updates scorm.name when it differs from the expected name, refreshes the SCORM grade item (a
+ * no-op once skilland_detach_scorm_grade_item() has locked it), and rebuilds the course cache.
+ * A missing SCORM is a no-op.
  *
  * @param stdClass $skilland The skilland activity record (id, course, name, hidelabels, scormcmid).
  * @return void
@@ -1224,8 +1225,9 @@ function skilland_create_topic_scorm_module(
     $moduleinfo->scormtype = SCORM_TYPE_LOCAL;
     $moduleinfo->packagefile = $draftitemid;
     $moduleinfo->version = 'SCORM_1.2';
-    // The Skilland activity owns the grade (SKL-668): the SCORM's grade item, which mod_scorm
-    // always keeps, is worth 0.
+    // The Skilland activity owns the grade (SKL-668); the plugin converts the SCORM's value grade item
+    // to a locked NONE item (never hides it: a hidden value item blanks course totals), see
+    // skilland_detach_scorm_grade_item().
     $moduleinfo->maxgrade = 0;
     $moduleinfo->grademethod = GRADEHIGHEST;
     $moduleinfo->whatgrade = HIGHESTATTEMPT;
@@ -1275,6 +1277,11 @@ function skilland_create_topic_scorm_module(
         set_coursemodule_visible($cmid, 1, 0);
     }
 
+    $scorm = $DB->get_record('scorm', ['id' => (int) $created->instance], '*', IGNORE_MISSING);
+    if ($scorm) {
+        skilland_detach_scorm_grade_item($scorm);
+    }
+
     logger::debug('SCORM', 'Created SCORM activity with cmid ' . $cmid . ' in its own section');
 
     return $cmid;
@@ -1307,6 +1314,59 @@ function skilland_delete_scorm_module(int $cmid): void {
             'mod_skilland: could not delete SCORM course module ' . $cmid . ': ' . $e->getMessage(),
             DEBUG_DEVELOPER
         );
+    }
+}
+
+/**
+ * Keep the hidden topic SCORM's grade item out of the gradebook, never throwing.
+ *
+ * mod_scorm always keeps a grade item for the SCORM and refreshes it on every track, which shows
+ * students an empty "… (SCORM)" row and teachers an extra grader column. The Skilland activity
+ * owns the grade (SKL-668), so the item's grades are deleted and it becomes a GRADE_TYPE_NONE item,
+ * which no report or course total lists. It is also locked, so mod_scorm's later grade_update()
+ * calls are refused (GRADE_UPDATE_ITEM_LOCKED) instead of turning it back into a value item;
+ * deleting the SCORM still removes it. The value item is never hidden instead: with Moodle's
+ * default "hide totals if they contain hidden items" a hidden value item blanks course totals.
+ *
+ * A SCORM without a grade item, or whose item is already converted and locked, is left alone.
+ * A failure is logged and swallowed: the gradebook row is cosmetic and must never fail
+ * provisioning, restore or the upgrade.
+ *
+ * @param stdClass $scorm The scorm record (id, course).
+ * @return void
+ */
+function skilland_detach_scorm_grade_item(stdClass $scorm): void {
+    global $CFG;
+
+    try {
+        if (!class_exists('grade_item')) {
+            require_once($CFG->libdir . '/gradelib.php');
+        }
+
+        $item = grade_item::fetch([
+            'itemtype' => 'mod',
+            'itemmodule' => 'scorm',
+            'iteminstance' => (int) $scorm->id,
+            'courseid' => (int) $scorm->course,
+            'itemnumber' => 0,
+        ]);
+        if (!$item) {
+            return;
+        }
+        if ((int) $item->gradetype === GRADE_TYPE_NONE && !empty($item->locked)) {
+            return;
+        }
+
+        $item->delete_all_grades('mod/skilland');
+        $item->gradetype = GRADE_TYPE_NONE;
+        // Set directly: set_locked() only schedules a lock time while the item needs a regrade.
+        $item->locked = time();
+        $item->locktime = 0;
+        $item->hidden = 0;
+        $item->update('mod/skilland');
+        logger::debug('SCORM', 'Locked the grade item of SCORM ' . $scorm->id . ' out of the gradebook');
+    } catch (\Throwable $e) {
+        logger::error('SCORM', 'Could not detach the grade item of SCORM ' . $scorm->id . ': ' . $e->getMessage());
     }
 }
 

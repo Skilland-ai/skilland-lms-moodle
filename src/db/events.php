@@ -45,4 +45,9 @@ $observers = [
         'callback' => '\mod_skilland\observer::course_updated',
         'internal' => false,
     ],
+    [
+        'eventname' => '\core\event\course_reset_ended',
+        'callback' => '\mod_skilland\observer::course_reset_ended',
+        'internal' => true,
+    ],
 ];

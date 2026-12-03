@@ -129,8 +129,33 @@ class restore_skilland_activity_task extends restore_activity_task {
         if (!empty($skilland->scormcmid)) {
             // A backup made before 1.0.0 restores the SCORM next to the activity.
             skilland_move_scorm_to_own_section($skilland);
+            // A backup made before 1.0.1 restores the SCORM's grade item as a value item.
+            $this->detach_scorm_grade_item((int) $skilland->scormcmid);
         } else if (!empty($skilland->skilland_topicid)) {
+            // Provisioning detaches the new SCORM's grade item itself.
             $this->reprovision_scorm($skilland);
+        }
+    }
+
+    /**
+     * Keep the restored SCORM's grade item out of the gradebook, never failing the restore.
+     *
+     * @param int $scormcmid The restored SCORM course module id.
+     */
+    protected function detach_scorm_grade_item(int $scormcmid): void {
+        global $DB;
+
+        try {
+            $scormcm = get_coursemodule_from_id('scorm', $scormcmid, 0, false, IGNORE_MISSING);
+            if (!$scormcm) {
+                return;
+            }
+            $scorm = $DB->get_record('scorm', ['id' => $scormcm->instance], '*', IGNORE_MISSING);
+            if ($scorm) {
+                skilland_detach_scorm_grade_item($scorm);
+            }
+        } catch (\Throwable $e) {
+            debugging('Skilland: Could not detach the grade item of the restored SCORM: ' . $e->getMessage(), DEBUG_NORMAL);
         }
     }
 

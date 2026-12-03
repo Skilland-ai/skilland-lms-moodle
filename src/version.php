@@ -29,7 +29,7 @@ $plugin->component = 'mod_skilland';
 $plugin->supported = [405, 500];
 
 
-$plugin->version   = 2026120101;   // YYYYMMDDHH - 1.0.0: ready for the moodle.org plugins directory.
+$plugin->version   = 2026120300;   // YYYYMMDDHH - 1.0.1: keep the hidden SCORM out of the gradebook.
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.0.0';
+$plugin->release   = '1.0.1';
 $plugin->dependencies = ['mod_scorm' => ANY_VERSION];
