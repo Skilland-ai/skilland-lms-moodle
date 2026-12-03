@@ -33,6 +33,7 @@ require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
  * @covers     \backup_skilland_activity_structure_step
  * @covers     \restore_skilland_activity_structure_step
  * @covers     \restore_skilland_activity_task
+ * @covers     ::skilland_detach_scorm_grade_item
  */
 final class backup_restore_test extends skilland_testcase {
     /**
@@ -239,5 +240,51 @@ final class backup_restore_test extends skilland_testcase {
 
         $this->assertSame('skill-1', skilland_get_mapped_courseid((int) $target->id));
         $this->assertSame('skill-1', $this->course_mapping_row((int) $target->id)->charvalue);
+    }
+
+    /**
+     * The restored SCORM's grade item, a pre-1.0.1 value item in the backup, is a locked
+     * GRADE_TYPE_NONE item (SKL-1613); so is the one of a SCORM provisioned again after restore.
+     */
+    public function test_restored_scorm_grade_items_stay_out_of_the_gradebook(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/gradelib.php');
+
+        $course = $this->getDataGenerator()->create_course();
+        $skilland = $this->create_activity($course);
+        $scormcmid = $this->provision($skilland);
+        $scormid = (int) $DB->get_field('course_modules', 'instance', ['id' => $scormcmid]);
+        $item = $this->scorm_grade_item($scormid, (int) $course->id);
+        $item->gradetype = GRADE_TYPE_VALUE;
+        $item->grademax = 0;
+        $item->locked = 0;
+        $item->update();
+
+        foreach ([true, false] as $withscorm) {
+            $newcourseid = $this->backup_and_restore($course, $withscorm);
+            $this->take_debugging();
+
+            $restored = $DB->get_record('skilland', ['course' => $newcourseid], '*', MUST_EXIST);
+            $newscormid = (int) $DB->get_field('course_modules', 'instance', ['id' => $restored->scormcmid], MUST_EXIST);
+            $newitem = $this->scorm_grade_item($newscormid, $newcourseid);
+            $this->assertEquals(GRADE_TYPE_NONE, $newitem->gradetype);
+            $this->assertTrue($newitem->is_locked());
+            $this->assertEquals(0, $newitem->hidden);
+            $this->assertSame(0, $DB->count_records('grade_grades', ['itemid' => $newitem->id]));
+        }
+    }
+
+    /**
+     * The grade item of a SCORM, which must exist.
+     *
+     * @param int $scormid
+     * @param int $courseid
+     * @return \grade_item
+     */
+    private function scorm_grade_item(int $scormid, int $courseid): \grade_item {
+        $item = \grade_item::fetch(['itemtype' => 'mod', 'itemmodule' => 'scorm', 'iteminstance' => $scormid,
+            'courseid' => $courseid, 'itemnumber' => 0]);
+        $this->assertNotFalse($item);
+        return $item;
     }
 }
