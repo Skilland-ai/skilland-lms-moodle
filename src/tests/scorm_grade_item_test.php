@@ -358,10 +358,19 @@ final class scorm_grade_item_test extends skilland_testcase {
         $skilland = $DB->get_record('skilland', ['id' => $skilland->id], '*', MUST_EXIST);
         $scorm = $this->linked_scorm((int) $skilland->id);
         $lessons = $this->lessons((int) $skilland->id);
-        // The tracking observer records the lesson's progress and grades the activity.
-        scorm_insert_track($graded->id, $scorm->id, $lessons['lesson-1']->scoid, 1, 'cmi.core.score.raw', '80');
-        scorm_insert_track($graded->id, $scorm->id, $lessons['lesson-1']->scoid, 1, 'cmi.core.lesson_status', 'passed');
+        // The SCORM tracks reach no grade row. The external tracking observer runs at once on
+        // MariaDB but waits for the test transaction's commit on PostgreSQL, so the events are caught
+        // and the lesson's progress is written explicitly on every database.
+        $sink = $this->redirectEvents();
+        try {
+            scorm_insert_track($graded->id, $scorm->id, $lessons['lesson-1']->scoid, 1, 'cmi.core.score.raw', '80');
+            scorm_insert_track($graded->id, $scorm->id, $lessons['lesson-1']->scoid, 1, 'cmi.core.lesson_status', 'passed');
+        } finally {
+            $sink->close();
+        }
         $this->take_debugging();
+        $this->generator()->create_progress(['skillandid' => $skilland->id, 'lessonid' => $lessons['lesson-1']->id,
+            'userid' => $graded->id, 'status' => 'passed', 'score' => 80]);
         skilland_update_grades($skilland, (int) $graded->id);
 
         // Both students have a grade on another item, only one has a Skilland grade.
