@@ -72,7 +72,7 @@ test.describe('Network Error Handling', () => {
     await expandSkillandSection(authenticatedPage)
 
     await expect(notification(authenticatedPage, 'error')
-      .filter({ hasText: 'Failed to fetch courses from Skilland. Please check your API configuration.' }))
+      .filter({ hasText: 'Failed to fetch courses from Skilland. Please check your configuration and try again.' }))
       .toBeVisible()
     await expect(getSkillandCourseIdInput(authenticatedPage)).toBeVisible()
     await expect(getSkillandCourseIdInput(authenticatedPage)).toBeEnabled()
@@ -161,9 +161,9 @@ test.describe('Input Validation', () => {
     await expect(page.locator('#skilland-stub')).toBeVisible()
 
     const redirect = extractRedirectPath(skillandMock.ssoRequests()[0]) || ''
-    // PARAM_TEXT strips the tags; what is left is URL-encoded into the ?topic= value, posted as a form field.
-    expect(redirect).not.toContain('"')
-    expect(decodeURIComponent(redirect)).toBe(`/skills/${SKILL_ID}?topic=alert("xss")`)
+    // PARAM_TEXT strips the tags; what is left is URL-encoded into the /topics/ segment, posted as a form field.
+    expect(redirect).toBe(`/skills-studio/${SKILL_ID}/topics/alert%28%22xss%22%29`)
+    expect(decodeURIComponent(redirect)).toBe(`/skills-studio/${SKILL_ID}/topics/alert("xss")`)
     expect(dialogs).toEqual([])
   })
 

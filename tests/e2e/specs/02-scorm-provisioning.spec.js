@@ -51,15 +51,21 @@ test.describe('SCORM provisioning setup', () => {
     await goToAddSkillandActivity(authenticatedPage, courseId)
     await waitForTopicsLoaded(authenticatedPage, skillandData.TOPIC_ID)
 
-    await expect(authenticatedPage.locator('select#id_skilland_topicid option')).toHaveText([
+    const options = authenticatedPage.locator('select#id_skilland_topicid option')
+    await expect(options).toHaveText([
       /Select/,
-      `T1 - Getting started (${skillandData.TOPIC_ID})`,
-      `T2 - Going further (${skillandData.SECOND_TOPIC_ID})`
+      'T1 - Getting started',
+      'T2 - Going further'
     ])
+    // The topic id is no longer in the label; it is the option's value and tooltip.
+    await expect(options.nth(1)).toHaveAttribute('value', skillandData.TOPIC_ID)
+    await expect(options.nth(1)).toHaveAttribute('title', skillandData.TOPIC_ID)
+    await expect(options.nth(2)).toHaveAttribute('value', skillandData.SECOND_TOPIC_ID)
+    await expect(options.nth(2)).toHaveAttribute('title', skillandData.SECOND_TOPIC_ID)
     await expect(authenticatedPage.locator('.skilland-course-name')).toHaveText('E2E Skill One')
     expect(skillandMock.calls('mod_skilland_fetch_topics_ajax')).toEqual([
-      // The activity form passes the Moodle course id as a string.
-      { courseid: skillandData.SKILL_ID, moodlecourseid: courseId }
+      // mod_form.php hands the module the Moodle course id as an int.
+      { courseid: skillandData.SKILL_ID, moodlecourseid: Number(courseId) }
     ])
   })
 
@@ -91,7 +97,7 @@ test.describe('SCORM provisioning setup', () => {
     const selected = JSON.parse(await page.locator('#id_selected_lessons').inputValue())
     expect(Object.keys(selected)).toEqual(lessons.map(lesson => lesson.id))
     expect(skillandMock.calls('mod_skilland_fetch_lessons_ajax')).toEqual([
-      { topicid: skillandData.TOPIC_ID, moodlecourseid: courseId }
+      { topicid: skillandData.TOPIC_ID, moodlecourseid: Number(courseId) }
     ])
 
     // Unticking a lesson drops it from the selection that is saved with the form.

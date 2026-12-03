@@ -59,7 +59,8 @@ test.describe('SSO Integration', () => {
     expect(ssoUrl.search).toBe('')
     expect(request.url).not.toContain('token')
     expect(Object.keys(request.form).sort()).toEqual(['redirect', 'token'])
-    expect(extractRedirectPath(request)).toBe(`/skills/${SKILL_ID}?topic=${TOPIC_ID}`)
+    // The Studio deep link Skilland's /skills-studio route resolves (SKL-998).
+    expect(extractRedirectPath(request)).toBe(`/skills-studio/${SKILL_ID}/topics/${TOPIC_ID}`)
 
     const token = extractSsoToken(request)
     expect(isValidJwtStructure(token)).toBe(true)

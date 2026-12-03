@@ -1,6 +1,6 @@
 // @ts-check
 const { expect } = require('@playwright/test')
-const { test, testData } = require('../fixtures/auth')
+const { test, testData, loginToMoodle } = require('../fixtures/auth')
 const {
   goToSkillandSettings,
   isSkillandPluginInstalled,
@@ -28,12 +28,10 @@ test.describe('Moodle Setup Verification', () => {
   })
 
   test('Admin can login to Moodle', async ({ page }) => {
-    await page.goto('/login/index.php')
-    await expect(page.locator('#login input[name="logintoken"]')).toBeAttached()
-
-    await page.locator('#username').fill(testData.moodle.admin.username)
-    await page.locator('#password').fill(testData.moodle.admin.password)
-    await page.locator('#loginbtn').click()
+    // Moodle can reject the very first POST of a brand-new session ("Invalid login"),
+    // so log in through the same retrying helper the fixtures use; it throws unless
+    // the session really opens.
+    await loginToMoodle(page, testData.moodle.admin.username, testData.moodle.admin.password)
     await expect(page.locator('#user-menu-toggle')).toBeVisible()
 
     const loggedIn = await isLoggedIn(page)
