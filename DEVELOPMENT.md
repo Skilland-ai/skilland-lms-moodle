@@ -150,7 +150,7 @@ whether it exists. It is the only course mapping: the legacy `skilland_course` t
 3. Select a topic from the dropdown
 4. Click **Edit Lessons in Skilland** button
 5. Moodle shows a short "Signing you in to Skilland…" page that POSTs the token to http://localhost:3100/sso-login (it is never in the URL)
-6. The SSO should authenticate you and redirect to the native Studio path, `/skills/<skillId>?topic=<topicId>`
+6. The SSO should authenticate you and redirect to the Studio deep link `/skills-studio/<skillId>/topics/<topicId>`, which Skilland forwards to `/skills/<skillId>`
 
 ## Troubleshooting
 
@@ -292,7 +292,7 @@ SSO Flow:
 2. sso_redirect.php answers with a self-submitting form that POSTs token and redirect to
    Skilland /sso-login (no query string; Cache-Control: no-store, Referrer-Policy: no-referrer)
 3. Skilland verifies the token, binds the login to (organization, iss, sub) and creates a session
-4. Skilland redirects to the native Studio path in `redirect` (/skills/<id>[?topic=<id>])
+4. Skilland redirects to the Studio deep link in `redirect` (/skills-studio/<id>[/topics/<id>], forwarded to /skills/<id>)
 ```
 
 ### Moodle App
