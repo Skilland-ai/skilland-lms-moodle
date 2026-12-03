@@ -738,6 +738,24 @@ if (!function_exists('scorm_grade_item_update')) {
     }
 }
 
+// grade_regrade_final_grades() fake: records the course id in $GLOBALS['_test_regraded_courses'].
+if (!function_exists('grade_regrade_final_grades')) {
+    function grade_regrade_final_grades($courseid, $userid = null, $updateditem = null, $progress = null) {
+        $GLOBALS['_test_regraded_courses'][] = $courseid;
+        return true;
+    }
+}
+
+// grade_item fake: fetch() records its conditions in $GLOBALS['_test_grade_item_fetches'] and finds no item.
+if (!class_exists('grade_item')) {
+    class grade_item {
+        public static function fetch($params) {
+            $GLOBALS['_test_grade_item_fetches'][] = $params;
+            return false;
+        }
+    }
+}
+
 // \core_completion\activity_custom_completion (namespaced, so it lives in its own file).
 if (!class_exists('core_completion\\activity_custom_completion')) {
     require_once __DIR__ . '/custom_completion_stub.php';
