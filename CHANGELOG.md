@@ -11,9 +11,10 @@ and this project's version follows Moodle's `$plugin->release` in `src/version.p
 ### Fixed
 - Students no longer see an empty "… (SCORM)" row in their grades, and teachers no longer get an
   extra column in the grader report, for each topic's hidden SCORM. The Skilland activity owns
-  the grade, so the SCORM's grade item is turned into a locked item with no grade type, which no
-  report or course total lists (it is not hidden: a hidden item would blank the course total).
-  New, restored and existing SCORMs are all covered; an upgrade step converts existing ones.
+  the grade, so the plugin converts the SCORM's value grade item into a locked item with no grade
+  type, which no report or course total lists. The value item is never hidden instead: hiding it
+  blanks course totals. New, restored, reset and existing SCORMs are all covered; an upgrade step
+  converts existing ones.
 
 ## [1.0.0]
 

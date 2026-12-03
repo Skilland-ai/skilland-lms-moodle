@@ -1225,8 +1225,9 @@ function skilland_create_topic_scorm_module(
     $moduleinfo->scormtype = SCORM_TYPE_LOCAL;
     $moduleinfo->packagefile = $draftitemid;
     $moduleinfo->version = 'SCORM_1.2';
-    // The Skilland activity owns the grade (SKL-668); the SCORM's grade item is then converted and
-    // locked (never hidden: a hidden item blanks the course total), see skilland_detach_scorm_grade_item().
+    // The Skilland activity owns the grade (SKL-668); the plugin converts the SCORM's value grade item
+    // to a locked NONE item (never hides it: a hidden value item blanks course totals), see
+    // skilland_detach_scorm_grade_item().
     $moduleinfo->maxgrade = 0;
     $moduleinfo->grademethod = GRADEHIGHEST;
     $moduleinfo->whatgrade = HIGHESTATTEMPT;
@@ -1324,8 +1325,8 @@ function skilland_delete_scorm_module(int $cmid): void {
  * owns the grade (SKL-668), so the item's grades are deleted and it becomes a GRADE_TYPE_NONE item,
  * which no report or course total lists. It is also locked, so mod_scorm's later grade_update()
  * calls are refused (GRADE_UPDATE_ITEM_LOCKED) instead of turning it back into a value item;
- * deleting the SCORM still removes it. The item is never hidden: with Moodle's default "hide
- * totals if they contain hidden items" a hidden item blanks every course total.
+ * deleting the SCORM still removes it. The value item is never hidden instead: with Moodle's
+ * default "hide totals if they contain hidden items" a hidden value item blanks course totals.
  *
  * A SCORM without a grade item, or whose item is already converted and locked, is left alone.
  * A failure is logged and swallowed: the gradebook row is cosmetic and must never fail

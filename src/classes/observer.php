@@ -96,4 +96,49 @@ class observer {
             ['target' => '_blank']
         ));
     }
+
+    /**
+     * A course reset ended: keep every linked topic SCORM's grade item out of the gradebook.
+     *
+     * "Remove all items and categories" deletes the SCORM's grade item and mod_scorm recreates it
+     * as an unlocked value item, which brings the empty "(SCORM)" row back (SKL-1613). Internal, so
+     * the item is converted before anything reads the gradebook again. Never throws.
+     *
+     * @param \core\event\course_reset_ended $event
+     */
+    public static function course_reset_ended(\core\event\course_reset_ended $event): void {
+        global $CFG, $DB;
+
+        $courseid = (int) $event->courseid;
+        try {
+            require_once(__DIR__ . '/../locallib.php');
+            require_once($CFG->libdir . '/gradelib.php');
+
+            $linked = $DB->get_records_select(
+                'skilland',
+                'course = :course AND scormcmid IS NOT NULL',
+                ['course' => $courseid],
+                'id ASC',
+                'id, scormcmid'
+            );
+            $detached = false;
+            foreach ($linked as $skilland) {
+                $scormcm = get_coursemodule_from_id('scorm', (int) $skilland->scormcmid, $courseid, false, IGNORE_MISSING);
+                if (!$scormcm) {
+                    continue;
+                }
+                $scorm = $DB->get_record('scorm', ['id' => $scormcm->instance], '*', IGNORE_MISSING);
+                if ($scorm) {
+                    skilland_detach_scorm_grade_item($scorm);
+                    $detached = true;
+                }
+            }
+            if ($detached) {
+                grade_regrade_final_grades($courseid);
+            }
+        } catch (\Throwable $e) {
+            logger::error('SCORM', 'Could not detach the SCORM grade items after resetting course ' . $courseid .
+                ': ' . $e->getMessage());
+        }
+    }
 }
