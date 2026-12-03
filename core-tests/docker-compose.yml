@@ -1,10 +1,12 @@
-# Opt-in stack for scripts/moodle-core-tests.sh: MariaDB 11 (as CI), Moodle 4.5 and headless Chrome.
+# Opt-in stack for scripts/moodle-core-tests.sh: MariaDB 11 or PostgreSQL 17 (as CI), Moodle 4.5 and headless Chrome.
 # Separate project, volumes and database from 00_development, so it never touches the dev site.
-name: skilland-core-tests
+# The project name comes from the script (-p): skilland-core-tests (mariadb) or skilland-core-tests-pgsql,
+# so the two databases never share the moodle_code volume (config.php is DB-specific).
 
 services:
   db:
     image: mariadb:11
+    profiles: ["mariadb"]
     environment:
       MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
       MARIADB_DATABASE: moodle
@@ -16,6 +18,22 @@ services:
       timeout: 5s
       retries: 20
 
+  pgdb:
+    image: postgres:17
+    profiles: ["pgsql"]
+    networks:
+      default:
+        aliases: [db]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: moodle
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "moodle"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   chrome:
     image: selenium/standalone-chrome:latest
     shm_size: 2gb
@@ -23,9 +41,6 @@ services:
 
   moodle:
     build: .
-    depends_on:
-      db:
-        condition: service_healthy
     volumes:
       - ../src:/plugin-src:ro
       - moodle_code:/var/www/html
