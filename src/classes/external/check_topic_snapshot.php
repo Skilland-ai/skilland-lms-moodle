@@ -48,7 +48,8 @@ class check_topic_snapshot extends base {
      * Check if topic content has changed in Skilland.
      *
      * @param int $skillandid Skilland activity record ID.
-     * @return array { isstale: bool, contenthash: string, studentattemptcount: int, error: string|null }
+     * @return array { isstale: bool, formatupdate: bool, contenthash: string, studentattemptcount: int,
+     *   error: string|null }
      */
     public static function execute(int $skillandid) {
         global $DB;
@@ -79,6 +80,7 @@ class check_topic_snapshot extends base {
         if (empty($skilland->skilland_topicid)) {
             return [
                 'isstale' => false,
+                'formatupdate' => false,
                 'contenthash' => '',
                 'studentattemptcount' => $studentattemptcount,
                 'error' => 'No topic ID configured',
@@ -86,23 +88,28 @@ class check_topic_snapshot extends base {
         }
 
         try {
-            $hashinfo = mod_skilland_check_topic_snapshot($skilland->skilland_topicid);
+            $currenthash = (string) ($skilland->snapshotid ?? '');
+            $hashinfo = mod_skilland_check_topic_snapshot($skilland->skilland_topicid, $currenthash);
 
             if ($hashinfo === null) {
                 return [
                     'isstale' => false,
+                    'formatupdate' => false,
                     'contenthash' => '',
                     'studentattemptcount' => $studentattemptcount,
                     'error' => 'Could not reach Skilland API',
                 ];
             }
 
-            $currenthash = $skilland->snapshotid ?? '';
             $remotehash = $hashinfo['contentHash'] ?? '';
             $isstale = !empty($remotehash) && $currenthash !== $remotehash;
+            // Only the package format moved (a renderer fix in Skilland), not the content (SKL-1578).
+            // A native topic reports a new hash (isstale too); a migrated one keeps its old hash.
+            $formatupdate = $currenthash !== '' && !empty($hashinfo['formatUpdate']);
 
             return [
                 'isstale' => $isstale,
+                'formatupdate' => $formatupdate,
                 'contenthash' => $remotehash,
                 'studentattemptcount' => $studentattemptcount,
                 'error' => null,
@@ -110,6 +117,7 @@ class check_topic_snapshot extends base {
         } catch (\Throwable $e) {
             return [
                 'isstale' => false,
+                'formatupdate' => false,
                 'contenthash' => '',
                 'studentattemptcount' => $studentattemptcount,
                 'error' => self::client_error($e, 'check_topic_snapshot'),
@@ -125,6 +133,12 @@ class check_topic_snapshot extends base {
     public static function execute_returns() {
         return new external_single_structure([
             'isstale' => new external_value(PARAM_BOOL, 'Whether content has changed since last sync'),
+            'formatupdate' => new external_value(
+                PARAM_BOOL,
+                'Whether the installed package differs from Skilland only by its package format, not its content',
+                VALUE_DEFAULT,
+                false
+            ),
             'contenthash' => new external_value(PARAM_TEXT, 'Current content hash from Skilland'),
             'studentattemptcount' => new external_value(
                 PARAM_INT,

@@ -446,7 +446,8 @@ final class external_functions_test extends skilland_testcase {
         );
 
         $this->assertSame(
-            ['isstale' => false, 'contenthash' => 'hash-v1', 'studentattemptcount' => 0, 'error' => null],
+            ['isstale' => false, 'formatupdate' => false, 'contenthash' => 'hash-v1', 'studentattemptcount' => 0,
+                'error' => null],
             $result
         );
     }

@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project's version follows Moodle's `$plugin->release` in `src/version.php`
 (each build is also tagged with the numeric `$plugin->version`).
 
+## [1.0.1]
+
+### Added
+- "Update From Skilland" is offered when Skilland changes how it builds SCORM packages (a
+  display fix, for example), not only when the content changes (SKL-1578). The activity page
+  banner and the settings form's Update button show it as a package update, with the usual
+  warning that applying it deletes student progress. The cron records it but never emails
+  teachers. Migrated (Edukami) activities get the offer too.
+- `mod_skilland_check_topic_snapshot` returns `formatupdate`, and the plugin sends the stored
+  snapshot to `GET /api/moodle/topics/{id}/scorm-hash` as `?snapshot=`.
+
+### Fixed
+- Applying an update stores the signed content hash of the installed package. A migrated topic
+  no longer keeps its retired Edukami hash, which made the next check report new content.
+
 ## [1.0.0]
 
 First stable release, prepared for the moodle.org plugins directory (SKL-1606).
