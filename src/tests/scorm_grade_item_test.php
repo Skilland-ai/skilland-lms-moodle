@@ -37,6 +37,7 @@ require_once($CFG->dirroot . '/course/modlib.php');
  * @covers ::skilland_detach_scorm_grade_item
  * @covers ::skilland_create_topic_scorm_module
  * @covers ::xmldb_skilland_upgrade
+ * @covers \mod_skilland\observer::course_reset_ended
  */
 final class scorm_grade_item_test extends skilland_testcase {
     /**
@@ -80,7 +81,7 @@ final class scorm_grade_item_test extends skilland_testcase {
         $this->assertEquals(GRADE_TYPE_NONE, $item->gradetype);
         $this->assertTrue($item->is_locked());
         $this->assertEquals(0, $item->locktime);
-        $this->assertEquals(0, $item->hidden, 'A hidden item would blank the course total');
+        $this->assertEquals(0, $item->hidden, 'The plugin converts the item, it never hides it');
         $this->assertSame(0, $DB->count_records('grade_grades', ['itemid' => $item->id]));
     }
 
@@ -324,10 +325,14 @@ final class scorm_grade_item_test extends skilland_testcase {
             'SCORM attempts only' => [['reset_scorm' => 1]],
             'SCORM attempts and gradebook grades' => [['reset_scorm' => 1, 'reset_gradebook_grades' => 1]],
             'gradebook grades only' => [['reset_gradebook_grades' => 1]],
+            'gradebook items and categories' => [['reset_gradebook_items' => 1]],
+            'everything' => [['reset_scorm' => 1, 'reset_gradebook_items' => 1, 'reset_gradebook_grades' => 1]],
         ];
     }
 
     /**
+     * Every course reset variant leaves the SCORM's item a locked GRADE_TYPE_NONE item.
+     *
      * @dataProvider course_reset_provider
      * @param array $options The reset form's options.
      */
@@ -360,12 +365,13 @@ final class scorm_grade_item_test extends skilland_testcase {
         skilland_update_grades($skilland, (int) $graded->id);
 
         // Both students have a grade on another item, only one has a Skilland grade.
-        $manual = \grade_item::fetch(['id' => $this->getDataGenerator()->create_grade_item(
-            ['courseid' => $course->id, 'grademax' => 100])->id]);
+        $manualid = $this->getDataGenerator()->create_grade_item(['courseid' => $course->id, 'grademax' => 100])->id;
+        $manual = \grade_item::fetch(['id' => $manualid]);
         $manual->update_final_grade((int) $graded->id, 40, 'test');
         $manual->update_final_grade((int) $ungraded->id, 60, 'test');
         grade_regrade_final_grades($course->id);
-        $this->assertEquals(GRADE_REPORT_HIDE_TOTAL_IF_CONTAINS_HIDDEN, (int) get_config('moodle', 'grade_report_user_showtotalsifcontainhidden'));
+        $showtotals = (int) get_config('moodle', 'grade_report_user_showtotalsifcontainhidden');
+        $this->assertEquals(GRADE_REPORT_HIDE_TOTAL_IF_CONTAINS_HIDDEN, $showtotals);
 
         $this->assertNull(skilland_get_user_grades($skilland, (int) $ungraded->id)[$ungraded->id]->rawgrade ?? null);
         foreach ([[$graded, true], [$ungraded, false]] as [$student, $hasskillandgrade]) {
