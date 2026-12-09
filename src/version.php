@@ -29,7 +29,7 @@ $plugin->component = 'mod_skilland';
 $plugin->supported = [405, 500];
 
 
-$plugin->version   = 2026120200;   // YYYYMMDDHH - 1.0.1: offer package format updates.
+$plugin->version   = 2026120900;   // YYYYMMDDHH - 1.0.2: offer package format updates.
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.0.1';
+$plugin->release   = '1.0.2';
 $plugin->dependencies = ['mod_scorm' => ANY_VERSION];

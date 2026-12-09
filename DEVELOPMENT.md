@@ -150,7 +150,7 @@ whether it exists. It is the only course mapping: the legacy `skilland_course` t
 3. Select a topic from the dropdown
 4. Click **Edit Lessons in Skilland** button
 5. Moodle shows a short "Signing you in to Skilland…" page that POSTs the token to http://localhost:3100/sso-login (it is never in the URL)
-6. The SSO should authenticate you and redirect to the native Studio path, `/skills/<skillId>?topic=<topicId>`
+6. The SSO should authenticate you and redirect to the Studio deep link `/skills-studio/<skillId>/topics/<topicId>`, which Skilland forwards to `/skills/<skillId>`
 
 ## Troubleshooting
 
@@ -292,7 +292,7 @@ SSO Flow:
 2. sso_redirect.php answers with a self-submitting form that POSTs token and redirect to
    Skilland /sso-login (no query string; Cache-Control: no-store, Referrer-Policy: no-referrer)
 3. Skilland verifies the token, binds the login to (organization, iss, sub) and creates a session
-4. Skilland redirects to the native Studio path in `redirect` (/skills/<id>[?topic=<id>])
+4. Skilland redirects to the Studio deep link in `redirect` (/skills-studio/<id>[/topics/<id>], forwarded to /skills/<id>)
 ```
 
 ### Moodle App
@@ -335,12 +335,12 @@ A fast smoke layer that needs no Moodle install: `npm run test:unit` (Composer a
 `advanced_testcase` tests against a real `$DB`, the data generator (`src/tests/generator`) and Behat features (`src/tests/behat`). CI runs them with moodle-plugin-ci in `.github/workflows/moodle-plugin-ci.yml`. The stub suite passing says nothing about them (SKL-963's `topic_scorm_provisioning_test` and `add_activity.feature` only failed in CI), so run them before pushing a change that touches `src/`:
 
 ```bash
-scripts/moodle-core-tests.sh phpunit [filter]   # mod_skilland_testsuite, --filter is optional
-scripts/moodle-core-tests.sh behat [name]       # @mod_skilland, a scenario name is optional
-scripts/moodle-core-tests.sh down               # stop the stack and drop its volumes
+scripts/moodle-core-tests.sh phpunit [filter] [--db pgsql|mariadb]   # mod_skilland_testsuite, --filter is optional
+scripts/moodle-core-tests.sh behat [name] [--db pgsql|mariadb]       # @mod_skilland, a scenario name is optional
+scripts/moodle-core-tests.sh down [--db pgsql|mariadb]               # stop the stack and drop its volumes (both DBs without --db)
 ```
 
-The script is opt-in and self-contained: `core-tests/docker-compose.yml` brings up its own MariaDB 11, a Moodle 4.5 image (PHP 8.3, `core-tests/Dockerfile`) and, for Behat, `selenium/standalone-chrome`, in a separate Compose project (`skilland-core-tests`) that never touches the `00_development` site. Each run syncs `src/` into `mod/skilland`, as CI does (the plugin ships no vendor code), then calls Moodle's own `admin/tool/phpunit/cli/init.php` / `admin/tool/behat/cli/init.php` and runs `vendor/bin/phpunit --testsuite mod_skilland_testsuite --fail-on-warning` or `vendor/bin/behat --profile chrome --tags=@mod_skilland`. The first run builds the image and initialises the test sites (several minutes, a few GB of Docker disk); later runs are much faster. Behat failure dumps land in `/var/behatdata/faildump` inside the `moodle` container. It does not cover phpcs, phpdoc or `validate` (the `lint` job of the same workflow).
+The script is opt-in and self-contained: `core-tests/docker-compose.yml` brings up its own MariaDB 11 (default) or PostgreSQL 17 (`--db pgsql`, as the CI matrix), a Moodle 4.5 image (PHP 8.3, `core-tests/Dockerfile`) and, for Behat, `selenium/standalone-chrome`, in a separate Compose project per database (`skilland-core-tests`, `skilland-core-tests-pgsql`, no shared volumes) that never touches the `00_development` site. Each run syncs `src/` into `mod/skilland`, as CI does (the plugin ships no vendor code), then calls Moodle's own `admin/tool/phpunit/cli/init.php` / `admin/tool/behat/cli/init.php` and runs `vendor/bin/phpunit --testsuite mod_skilland_testsuite --fail-on-warning` or `vendor/bin/behat --profile chrome --tags=@mod_skilland`. The first run builds the image and initialises the test sites (several minutes, a few GB of Docker disk); later runs are much faster. Behat failure dumps land in `/var/behatdata/faildump` inside the `moodle` container. Run both databases before pushing `src/` changes that touch events, transactions or ordering: pgsql runs external event observers after commit inside a PHPUnit transaction, which MariaDB hides. It does not cover phpcs, phpdoc or `validate` (the `lint` job of the same workflow).
 
 ### Seams instead of test hooks
 

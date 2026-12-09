@@ -38,6 +38,7 @@ require_once($CFG->libdir . '/gradelib.php');
  * @covers ::skilland_refresh_progress
  * @covers ::skilland_get_user_progress
  * @covers ::skilland_get_user_grades
+ * @covers ::skilland_detach_scorm_grade_item
  * @covers \mod_skilland\completion\custom_completion
  * @covers \mod_skilland\observer::scorm_tracking_submitted
  */
@@ -257,5 +258,36 @@ final class progress_completion_test extends skilland_testcase {
             'userid' => $student->id, 'status' => 'passed', 'score' => 80]);
 
         $this->assertSame([], skilland_get_user_grades($skilland, (int) $student->id));
+    }
+
+    /**
+     * With the activity graded, a student's course total is the Skilland grade, shown under the
+     * default "hide totals if they contain hidden items" setting, and the hidden SCORM, tracked
+     * like any lesson, adds no row (SKL-1613).
+     */
+    public function test_the_course_total_is_the_skilland_grade_without_a_scorm_row(): void {
+        [$course, $student, $skilland, $scormid, $lessons] = $this->provisioned(['grade' => 50]);
+        $this->track_unobserved($student->id, $scormid, $lessons['lesson-1'], 'cmi.core.score.raw', '80');
+        $this->track_unobserved($student->id, $scormid, $lessons['lesson-1'], 'cmi.core.lesson_status', 'passed');
+        $this->generator()->create_progress(['skillandid' => $skilland->id, 'lessonid' => $lessons['lesson-1']->id,
+            'userid' => $student->id, 'status' => 'passed', 'score' => 80]);
+        $this->generator()->create_progress(['skillandid' => $skilland->id, 'lessonid' => $lessons['lesson-2']->id,
+            'userid' => $student->id, 'status' => 'completed']);
+        skilland_update_grades($skilland, (int) $student->id);
+        grade_regrade_final_grades($course->id);
+
+        $this->setUser($student);
+        $result = \gradereport_user\external\user::get_grade_items((int) $course->id, (int) $student->id);
+        $result = \core_external\external_api::clean_returnvalue(
+            \gradereport_user\external\user::get_grade_items_returns(),
+            $result
+        );
+
+        $items = $result['usergrades'][0]['gradeitems'];
+        $this->assertSame([], array_values(array_filter($items, fn($item) => ($item['itemmodule'] ?? '') === 'scorm')));
+        $total = array_values(array_filter($items, fn($item) => $item['itemtype'] === 'course'));
+        $this->assertCount(1, $total);
+        $this->assertEqualsWithDelta(45.0, (float) $total[0]['graderaw'], 0.00001);
+        $this->assertNotSame('-', $total[0]['gradeformatted']);
     }
 }

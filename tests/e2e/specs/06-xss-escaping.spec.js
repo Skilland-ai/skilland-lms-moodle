@@ -113,7 +113,8 @@ test.describe('XSS escaping of Skilland API data', () => {
     const introHtml = await readIntroHtml(page)
     expect(introHtml).not.toMatch(/<(img|strong)\b/i)
     expect(introHtml).not.toMatch(/onerror/i)
-    await expect(page.locator('#fitem_id_introeditor')).toContainText(DESCRIPTION_TEXT)
+    // TinyMCE renders the intro in its own iframe, so read the text the teacher sees there.
+    await expect(page.frameLocator('#id_introeditor_ifr').locator('body')).toHaveText(DESCRIPTION_TEXT)
 
     const xssFired = await page.evaluate(() => /** @type {any} */ (window).__xss)
     expect(xssFired).toBeUndefined()

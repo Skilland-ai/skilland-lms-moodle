@@ -20,9 +20,12 @@ defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/skilland_testcase.php');
 
+global $CFG;
+require_once($CFG->libdir . '/gradelib.php');
+
 /**
- * The hidden topic SCORM is named after the activity and honours Hide Skilland labels, its
- * gradebook item follows, and the activity can show its description on the course page (SKL-689).
+ * The hidden topic SCORM is named after the activity and honours Hide Skilland labels, and the
+ * activity can show its description on the course page (SKL-689).
  *
  * @package    mod_skilland
  * @category   test
@@ -69,25 +72,6 @@ final class scorm_name_test extends skilland_testcase {
     }
 
     /**
-     * Give the hidden SCORM a grade item, so the test can watch the gradebook follow its name.
-     *
-     * @param int $skillandid
-     * @return \grade_item The SCORM's grade item.
-     */
-    private function graded_scorm(int $skillandid): \grade_item {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/mod/scorm/lib.php');
-        require_once($CFG->libdir . '/gradelib.php');
-
-        $scorm = $this->scorm($skillandid);
-        $scorm->maxgrade = 100;
-        $DB->update_record('scorm', $scorm);
-        $scorm->cmidnumber = '';
-        scorm_grade_item_update($scorm);
-        return $this->grade_item($scorm);
-    }
-
-    /**
      * The grade item of a SCORM.
      *
      * @param \stdClass $scorm
@@ -108,26 +92,27 @@ final class scorm_name_test extends skilland_testcase {
         $this->assertSame('Fixture topic (SCORM)', $this->scorm($skilland->id)->name);
     }
 
-    public function test_toggling_hidelabels_renames_the_scorm_and_its_grade_item(): void {
+    public function test_toggling_hidelabels_renames_the_scorm_and_keeps_its_grade_item_locked(): void {
         global $DB;
 
         $course = $this->getDataGenerator()->create_course();
         $skilland = $this->create_activity($course, ['name' => 'T1 - Fixture topic']);
         $this->provision($skilland);
         $this->assertSame('T1 - Fixture topic (SCORM)', $this->scorm($skilland->id)->name);
-        $this->graded_scorm($skilland->id);
 
         $this->save($skilland, ['hidelabels' => 1]);
         $scorm = $this->scorm($skilland->id);
         $this->assertSame('Fixture topic (SCORM)', $scorm->name);
-        $this->assertSame('Fixture topic (SCORM)', $this->grade_item($scorm)->itemname);
         $scormcmid = (int) $DB->get_field('skilland', 'scormcmid', ['id' => $skilland->id]);
         $this->assertSame('Fixture topic (SCORM)', get_fast_modinfo($course->id)->get_cm($scormcmid)->name);
 
         $this->save($skilland, ['hidelabels' => 0]);
         $scorm = $this->scorm($skilland->id);
         $this->assertSame('T1 - Fixture topic (SCORM)', $scorm->name);
-        $this->assertSame('T1 - Fixture topic (SCORM)', $this->grade_item($scorm)->itemname);
+        // The rename's grade item refresh is refused: the item stays out of the gradebook (SKL-1613).
+        $item = $this->grade_item($scorm);
+        $this->assertEquals(GRADE_TYPE_NONE, $item->gradetype);
+        $this->assertTrue($item->is_locked());
     }
 
     public function test_renaming_the_activity_renames_the_scorm(): void {

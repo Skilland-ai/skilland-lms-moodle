@@ -342,5 +342,45 @@ function xmldb_skilland_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026120101, 'skilland');
     }
 
+    // For version 2026120300 (SKL-1613): every linked topic SCORM's grade item becomes a locked
+    // GRADE_TYPE_NONE item without grades, so no gradebook report lists it. One broken SCORM
+    // never fails the upgrade.
+    if ($oldversion < 2026120300) {
+        if (!function_exists('grade_regrade_final_grades')) {
+            require_once($CFG->libdir . '/gradelib.php');
+        }
+        require_once($CFG->dirroot . '/mod/skilland/locallib.php');
+
+        $courseids = [];
+        $linked = $DB->get_records_select('skilland', 'scormcmid IS NOT NULL', null, 'id ASC', 'id, scormcmid');
+        foreach ($linked as $skilland) {
+            try {
+                $scormcm = get_coursemodule_from_id('scorm', $skilland->scormcmid, 0, false, IGNORE_MISSING);
+                if (!$scormcm) {
+                    continue;
+                }
+                $scorm = $DB->get_record('scorm', ['id' => $scormcm->instance], '*', IGNORE_MISSING);
+                if (!$scorm) {
+                    continue;
+                }
+                skilland_detach_scorm_grade_item($scorm);
+                $courseids[(int) $scorm->course] = true;
+            } catch (\Throwable $e) {
+                debugging('mod_skilland: could not detach the grade item of SCORM cmid ' . $skilland->scormcmid .
+                    ': ' . $e->getMessage(), DEBUG_NORMAL);
+            }
+        }
+
+        foreach (array_keys($courseids) as $courseid) {
+            try {
+                grade_regrade_final_grades($courseid);
+            } catch (\Throwable $e) {
+                debugging('mod_skilland: could not regrade course ' . $courseid . ': ' . $e->getMessage(), DEBUG_NORMAL);
+            }
+        }
+
+        upgrade_mod_savepoint(true, 2026120300, 'skilland');
+    }
+
     return true;
 }

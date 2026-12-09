@@ -43,6 +43,10 @@ organization id, SSO secret) and `BACKUP.md` for the backup/restore contract.
   moodle-plugin-ci phpdoc --max-warnings 0
   moodle-plugin-ci validate
   ```
+  Without installing anything, `scripts/moodle-core-tests.sh phpunit|behat [--db pgsql|mariadb]`
+  runs the same real-Moodle suites in Docker (MariaDB by default). Before pushing `src/` changes
+  that touch events, transactions or ordering, run it for both databases: pgsql runs external
+  event observers after commit inside a PHPUnit transaction, which MariaDB hides.
 
 - **ESLint + Node harness for the AMD modules**:
   ```bash
