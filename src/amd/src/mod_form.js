@@ -65,6 +65,7 @@ define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax
             {key: 'missing_lessons_warning', component: 'mod_skilland'},
             {key: 'remove_from_activity', component: 'mod_skilland'},
             {key: 'new_content_available', component: 'mod_skilland'},
+            {key: 'format_update_note', component: 'mod_skilland'},
             {key: 'updated_on', component: 'mod_skilland', param: datePlaceholder},
             {key: 'update_confirm_title', component: 'mod_skilland'},
             {key: 'update_confirm_message', component: 'mod_skilland'},
@@ -321,6 +322,7 @@ define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax
             var missingLessonsWarningText = strings.missing_lessons_warning;
             var removeMissingLessonText = strings.remove_from_activity;
             var newContentAvailableText = strings.new_content_available;
+            var formatUpdateNoteText = strings.format_update_note;
             var updateConfirmTitle = strings.update_confirm_title;
             var updateConfirmMessage = (studentAttemptCount > 0 ?
                 strings.update_confirm_message_students : strings.update_confirm_message) + ' ' + lockAfterFirstAccessHint;
@@ -417,6 +419,69 @@ define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax
                         // Notification.confirm already reports its own failures.
                     });
                 });
+            }
+
+            // The lesson timestamps cannot show a change to the package format Skilland builds
+            // (SKL-1578): ask the same snapshot check as the activity page's banner. 'format' or
+            // 'content' while the saved topic has an update to offer, null otherwise.
+            var snapshotOffer = null;
+            var lessonsHaveNewContent = false;
+            if (updateBtn && skillandInstanceId && cmId && hasScorm && currentTopicId) {
+                Ajax.call([{
+                    methodname: 'mod_skilland_check_topic_snapshot',
+                    args: {
+                        skillandid: skillandInstanceId
+                    }
+                }])[0].then(function(response) {
+                    if (response && !response.error) {
+                        if (response.formatupdate) {
+                            snapshotOffer = 'format';
+                        } else if (response.isstale) {
+                            snapshotOffer = 'content';
+                        }
+                        refreshUpdateContainer(renderedTopicId);
+                    }
+                    return response;
+                }).catch(function() {
+                    // A background check: the lesson timestamps still drive the button.
+                });
+            }
+
+            /**
+             * Show the Update button when a lesson has newer content or the snapshot check offers
+             * an update for the saved topic, with a note when only the package format changed.
+             *
+             * @param {string|null} topicId The topic whose lessons are rendered, null while loading.
+             */
+            function refreshUpdateContainer(topicId) {
+                var updateContainer = document.getElementById('skilland-update-container');
+                if (!updateContainer) {
+                    return;
+                }
+                var onSavedTopic = topicId !== null && String(topicId) === String(currentTopicId);
+                var show = lessonsHaveNewContent || (onSavedTopic && snapshotOffer !== null);
+                if (show) {
+                    updateContainer.classList.remove('d-none');
+                } else {
+                    updateContainer.classList.add('d-none');
+                }
+
+                var showNote = show && !lessonsHaveNewContent && snapshotOffer === 'format';
+                var note = document.getElementById('skilland-format-update-note');
+                if (showNote && !note) {
+                    note = document.createElement('div');
+                    note.id = 'skilland-format-update-note';
+                    note.className = 'skilland-format-update-note small text-muted mt-1';
+                    note.textContent = formatUpdateNoteText;
+                    updateContainer.appendChild(note);
+                }
+                if (note) {
+                    if (showNote) {
+                        note.classList.remove('d-none');
+                    } else {
+                        note.classList.add('d-none');
+                    }
+                }
             }
 
             /**
@@ -1011,15 +1076,8 @@ define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax
                     }
                 }
 
-                // Show/hide update button based on whether any lesson has new content
-                var updateContainer = document.getElementById('skilland-update-container');
-                if (updateContainer) {
-                    if (hasAnyNewContent) {
-                        updateContainer.classList.remove('d-none');
-                    } else {
-                        updateContainer.classList.add('d-none');
-                    }
-                }
+                // Show/hide update button: a lesson with new content, or the snapshot check's offer.
+                lessonsHaveNewContent = hasAnyNewContent;
 
                 // Show Select All/Deselect All buttons and set up handlers
                 var selectActions = document.getElementById('skilland-select-actions');
@@ -1028,6 +1086,7 @@ define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax
                     setupSelectAllHandlers();
                 }
 
+                refreshUpdateContainer(topicId);
                 renderedTopicId = topicId;
                 updateSelectedState();
             }

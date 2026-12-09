@@ -611,14 +611,22 @@ function mod_skilland_topic_route(string $topicid, string $route): string {
  * Check if a topic's SCORM content has changed by querying the lightweight hash endpoint.
  *
  * Asks the REST route GET /api/moodle/topics/{id}/scorm-hash. Returns null if the lookup fails
- * (non-fatal for polling) or answers an empty body.
+ * (non-fatal for polling) or answers an empty body. Given the activity's stored snapshot, the route
+ * also answers formatUpdate: the snapshot differs from the current package only by the package
+ * format, not by content (SKL-1578).
  *
  * @param string $topicid The Skilland topic ID.
- * @return array|null Hash info array with contentHash, packageHash, generatedAt, hasPackage, isStale — or null on failure.
+ * @param string|null $snapshot The activity's stored snapshotid, if any.
+ * @return array|null Hash info array with contentHash, packageHash, generatedAt, hasPackage, isStale
+ *   and formatUpdate — or null on failure.
  */
-function mod_skilland_check_topic_snapshot(string $topicid): ?array {
+function mod_skilland_check_topic_snapshot(string $topicid, ?string $snapshot = null): ?array {
+    $path = mod_skilland_topic_route($topicid, 'scorm-hash');
+    if ($snapshot !== null && $snapshot !== '') {
+        $path .= '?snapshot=' . rawurlencode($snapshot);
+    }
     try {
-        $result = mod_skilland_rest_get(mod_skilland_topic_route($topicid, 'scorm-hash'));
+        $result = mod_skilland_rest_get($path);
         return $result === [] ? null : $result;
     } catch (\Exception $e) {
         logger::warn('SnapshotCheck', 'Failed to check topic snapshot for ' . $topicid . ': ' . $e->getMessage());
@@ -1765,7 +1773,8 @@ function skilland_resolve_snapshot_hash(stdClass $skilland, ?string $contenthash
  * @param stdClass $skilland The skilland activity record (read only).
  * @param stdClass $course The Moodle course record.
  * @param int $sectionnum Section number the SCORM goes into.
- * @return array ['cmid' => int, 'scos' => resolved lesson->SCO map, 'mappings' => API mappings,
+ * @return array ['cmid' => int, 'scos' => resolved lesson->SCO map, 'contenthash' => string content
+ *   hash the package was built for ('' when the server sent none), 'mappings' => API mappings,
  *   'generatedat' => int package generation time]
  * @throws moodle_exception If the download, module creation or SCO resolution fails.
  */
@@ -1794,6 +1803,7 @@ function skilland_build_topic_scorm(stdClass $skilland, stdClass $course, int $s
     return [
         'cmid' => $cmid,
         'scos' => $scos,
+        'contenthash' => is_string($scorminfo['contentHash'] ?? null) ? $scorminfo['contentHash'] : '',
         'mappings' => $scorminfo['mappings'] ?? [],
         'generatedat' => !empty($scorminfo['generatedAt']) ? skilland_parse_timestamp($scorminfo['generatedAt']) : time(),
     ];
@@ -1967,11 +1977,18 @@ function skilland_update_topic_scorm($skilland, $course, $sectionnum = 0, ?strin
 
         // Step 1: Fetch fresh lesson data from Skilland to get updated timestamps.
         $lessons = mod_skilland_fetch_lessons($current->skilland_topicid);
+        $prefetched = $contenthash !== null;
         $contenthash = skilland_resolve_snapshot_hash($current, $contenthash);
 
         // Step 2: Build the new SCORM unlinked; the old one is not touched if this fails.
         $build = skilland_build_topic_scorm($current, $course, (int) $sectionnum);
         $newcmid = $build['cmid'];
+        // Unless the caller pinned a hash, store the signed one the package was built for: for a
+        // migrated topic the poll above still reports the Edukami hash, which this download
+        // retires, so keeping it would read as new content on the next check (SKL-1578).
+        if (!$prefetched && $build['contenthash'] !== '') {
+            $contenthash = $build['contenthash'];
+        }
 
         // Step 3: Link the new module in, restoring the old links if that fails.
         $oldlessons = $DB->get_records('skilland_lesson', ['skillandid' => $current->id], '', 'id, scoid, sco_identifier');

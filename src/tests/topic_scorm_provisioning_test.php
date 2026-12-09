@@ -338,6 +338,30 @@ final class topic_scorm_provisioning_test extends skilland_testcase {
         $this->assertSame('hash-v2', $record->snapshotid);
     }
 
+    /**
+     * A migrated topic: scorm-hash still reports its frozen Edukami hash, but the package Skilland
+     * serves is built for the native content hash. Applying the update stores the package's hash, so
+     * the next poll does not read the retired legacy hash as new content (SKL-1578).
+     */
+    public function test_updating_a_migrated_topic_stores_the_hash_of_the_downloaded_package(): void {
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $skilland = $this->create_activity($course);
+        $this->provision($skilland);
+        $DB->set_field('skilland', 'snapshotid', 'legacy-hash-1', ['id' => $skilland->id]);
+        $DB->set_field('skilland', 'updateavailable', 'legacy-hash-1', ['id' => $skilland->id]);
+        $this->client->merge_response('GET topics/{id}/scorm-hash', ['contentHash' => 'legacy-hash-1',
+            'formatUpdate' => true]);
+        $this->client->merge_response('GET topics/{id}/scorm', ['contentHash' => 'native-hash-1']);
+
+        $this->update($DB->get_record('skilland', ['id' => $skilland->id], '*', MUST_EXIST));
+
+        $record = $DB->get_record('skilland', ['id' => $skilland->id], '*', MUST_EXIST);
+        $this->assertSame('native-hash-1', $record->snapshotid);
+        $this->assertNull($record->updateavailable);
+    }
+
     public function test_update_builds_the_new_scorm_before_deleting_the_old_one(): void {
         global $DB;
 

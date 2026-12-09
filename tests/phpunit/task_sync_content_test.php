@@ -371,6 +371,73 @@ class task_sync_content_test extends TestCase {
         $this->assertSame('newerhash', $this->db->get_calls_for('update_record')[0]['data']->updateavailable);
     }
 
+    /** SKL-1578: a format-only update is recorded for the activity page, and no one is emailed. */
+    public function test_a_format_only_update_is_recorded_without_notifying(): void {
+        \fake_api_client::topic_snapshot(['contentHash' => 'newhash', 'generatedAt' => '2024-06-01T00:00:00Z',
+            'hasPackage' => true, 'isStale' => false, 'formatUpdate' => true]);
+        $updater = \fake_topic_scorm_updater::install(200);
+        $notifier = \fake_update_notifier::install();
+
+        $result = $this->invokePrivate($this->makeTask(), 'check_and_update', [$this->changedActivity()]);
+
+        $this->assertEquals('offered', $result);
+        $this->assertSame([], $notifier->calls, 'A format update never emails teachers');
+        $this->assertSame([], $updater->calls);
+        $updates = $this->db->get_calls_for('update_record');
+        $this->assertCount(1, $updates);
+        $this->assertSame('newhash', $updates[0]['data']->updateavailable);
+        $this->assertObjectNotHasProperty('snapshotid', $updates[0]['data']);
+        $this->assertSame(['/api/moodle/topics/topic1/scorm-hash?snapshot=oldhash'],
+            \fake_api_client::current()->restcalls, 'The stored snapshot is sent');
+    }
+
+    public function test_a_format_only_update_is_offered_once(): void {
+        \fake_api_client::topic_snapshot(['contentHash' => 'newhash', 'generatedAt' => '2024-06-01T00:00:00Z',
+            'hasPackage' => true, 'isStale' => false, 'formatUpdate' => true]);
+        $notifier = \fake_update_notifier::install();
+
+        $result = $this->invokePrivate($this->makeTask(), 'check_and_update',
+            [$this->changedActivity(['updateavailable' => 'newhash'])]);
+
+        $this->assertEquals('pending', $result);
+        $this->assertSame([], $notifier->calls);
+    }
+
+    public function test_a_content_change_after_a_format_offer_still_notifies(): void {
+        $this->snapshot('contenthash');
+        $notifier = \fake_update_notifier::install();
+
+        $result = $this->invokePrivate($this->makeTask(), 'check_and_update',
+            [$this->changedActivity(['updateavailable' => 'newhash'])]);
+
+        $this->assertEquals('notified', $result);
+        $this->assertCount(1, $notifier->calls);
+    }
+
+    public function test_a_migrated_activity_with_a_format_update_stays_current_for_the_cron(): void {
+        \fake_api_client::topic_snapshot(['contentHash' => 'oldhash', 'generatedAt' => '2024-06-01T00:00:00Z',
+            'hasPackage' => true, 'isStale' => false, 'formatUpdate' => true]);
+        $notifier = \fake_update_notifier::install();
+
+        $result = $this->invokePrivate($this->makeTask(), 'check_and_update', [$this->changedActivity()]);
+
+        $this->assertEquals('current', $result);
+        $this->assertSame([], $notifier->calls);
+    }
+
+    public function test_an_activity_without_a_scorm_is_announced_even_on_a_format_update(): void {
+        \fake_api_client::topic_snapshot(['contentHash' => 'newhash', 'generatedAt' => '2024-06-01T00:00:00Z',
+            'hasPackage' => true, 'isStale' => false, 'formatUpdate' => true]);
+        $GLOBALS['_test_get_coursemodule_from_instance'] = (object)['id' => 100, 'instance' => 1, 'course' => 1, 'section' => 1];
+        $notifier = \fake_update_notifier::install();
+
+        $result = $this->invokePrivate($this->makeTask(), 'check_and_update',
+            [$this->changedActivity(['scormcmid' => null])]);
+
+        $this->assertEquals('notified', $result);
+        $this->assertCount(1, $notifier->calls);
+    }
+
     public function test_an_activity_without_a_scorm_is_announced_not_provisioned(): void {
         $this->snapshot('newhash');
         $updater = \fake_topic_scorm_updater::install(200);

@@ -108,6 +108,7 @@ class lib_update_instance_reconcile_test extends TestCase {
             'packageUrl' => 'https://cdn.skilland.ai/topic2.zip',
             'packageSize' => strlen($this->zipbytes()),
             'packageHash' => '',
+            'contentHash' => 'topic2hash',
             'generatedAt' => '2026-01-02T00:00:00Z',
             'expiresAt' => '',
             'mappings' => [['lessonId' => 'M1', 'scoId' => 'sco_m1'], ['lessonId' => 'M2', 'scoId' => 'sco_m2']],

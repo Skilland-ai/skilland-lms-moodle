@@ -27,7 +27,8 @@ use mod_skilland\local\api_client;
  * recorded, and a test can replace any answer, make a route or the download throw, or build the
  * package from another directory.
  *
- * The scorm route answers like Skilland does since SKL-650: packageHash, contentHash, keyId and an
+ * The scorm route answers like Skilland does since SKL-650: packageHash, contentHash (by default the
+ * one the scorm-hash route reports, as for a native topic), keyId and an
  * Ed25519 signature over the package it serves, made with a test-only key derived from a fixed
  * seed (FIXTURE_KEY_ID). The plugin trusts that key only once trust_fixture_key() lists it in
  * mod_skilland/signingkeys; a test can sign with another key, serve unsigned answers or tamper
@@ -369,12 +370,17 @@ class fixture_api_client implements api_client {
             $key === 'GET topics/{id}/scorm' && !empty($response['packageUrl']) && !array_key_exists('signature', $response) &&
                 $this->signingkeyid !== null && $this->signingsecret !== null
         ) {
+            // Like Skilland for a native topic, the package is built for the hash scorm-hash reports.
+            $hashanswer = $this->responses['GET topics/{id}/scorm-hash'] ?? null;
+            $contenthash = is_array($hashanswer) && is_string($hashanswer['contentHash'] ?? null) &&
+                $hashanswer['contentHash'] !== '' ? $hashanswer['contentHash'] : 'content-hash-v1';
             $response = self::sign_scorm(
                 (string) $variables['topicId'],
                 $response,
                 $this->package_hash(),
                 $this->signingkeyid,
-                $this->signingsecret
+                $this->signingsecret,
+                $contenthash
             );
         }
         return $response;

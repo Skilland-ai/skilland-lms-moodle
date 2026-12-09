@@ -969,19 +969,23 @@ class locallib_provision_scorm_test extends TestCase {
         $this->assertSame('firsthash', $caller->snapshotid);
     }
 
-    /** A manual update (not through the sync task) fetches and persists the hash the same way. */
-    public function test_update_persists_snapshotid_immediately(): void {
+    /**
+     * A manual update (not through the sync task) persists the signed hash the package was built
+     * for, not the one polled before the download: a migrated topic still polls its Edukami hash,
+     * which the download retires (SKL-1578).
+     */
+    public function test_update_persists_the_package_content_hash(): void {
         $this->db->seed('course_modules', [(object) ['id' => 50, 'instance' => 60, 'course' => 3]]);
         $this->db->seed('scorm', [(object) ['id' => 60, 'course' => 3]]);
         $this->db->update_record('skilland', (object) array_merge((array) $this->skilland(),
-            ['scormcmid' => 50, 'scorm_provisioned' => 1, 'snapshotid' => 'oldhash']));
+            ['scormcmid' => 50, 'scorm_provisioned' => 1, 'snapshotid' => 'edukamihash']));
         $GLOBALS['_test_curl_responses'][] = $this->rest_response(['contents' => []]);
-        \fake_api_client::topic_snapshot(['contentHash' => 'freshhash', 'generatedAt' => '2026-02-01T00:00:00Z']);
+        \fake_api_client::topic_snapshot(['contentHash' => 'edukamihash', 'generatedAt' => '2026-02-01T00:00:00Z']);
         $this->queue_package();
 
         skilland_update_topic_scorm($this->skilland(), $this->course(), 1);
 
-        $this->assertSame('freshhash', $this->skilland()->snapshotid);
+        $this->assertSame('content-hash-v1', $this->skilland()->snapshotid);
     }
 
     /** Threading an already-fetched hash through skips the extra network round trip. */

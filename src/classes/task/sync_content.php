@@ -30,7 +30,9 @@ require_once(__DIR__ . '/../../lib.php');
  * autoupdate=1. It never imports a package itself (SKL-650): when content changed, or the
  * activity lost its SCORM, and the topic has a ready package, it records the update as
  * available (skilland.updateavailable) and notifies the course's teachers once per content hash.
- * A teacher applies it from the activity page, through the verified import path.
+ * A teacher applies it from the activity page, through the verified import path. A format-only
+ * update (Skilland changed how packages are built, not the content) is recorded the same way but
+ * never emails anyone (SKL-1578): the activity page offers it to the teacher.
  *
  * @package    mod_skilland
  * @copyright  2024 Skilland <https://skilland.ai>
@@ -168,7 +170,8 @@ class sync_content extends \core\task\scheduled_task {
      * Check a single activity for content changes and record an available update.
      *
      * @param \stdClass $skilland The skilland activity record.
-     * @return string 'notified', 'pending' (already notified of this content), 'skipped', or 'current'
+     * @return string 'notified', 'offered' (a format-only update, recorded without an email), 'pending'
+     *   (already recorded for this content), 'skipped', or 'current'
      */
     private function check_and_update($skilland) {
         global $DB;
@@ -193,7 +196,7 @@ class sync_content extends \core\task\scheduled_task {
         }
 
         // Query Skilland API for current content hash.
-        $hashinfo = mod_skilland_check_topic_snapshot($topicid);
+        $hashinfo = mod_skilland_check_topic_snapshot($topicid, (string) ($skilland->snapshotid ?? ''));
 
         if ($hashinfo === null) {
             logger::warn('SyncContent', 'Could not get hash info for topic ' . $topicid);
@@ -250,6 +253,19 @@ class sync_content extends \core\task\scheduled_task {
             logger::debug('SyncContent', 'Activity ' . $skilland->id . ' already has update ' . $remotehash .
                 ' waiting for a teacher');
             return 'pending';
+        }
+
+        // Only the package format moved: record it for the activity page, but email no one, or a
+        // renderer fix in Skilland would mail every teacher of every activity at once (SKL-1578).
+        if (!empty($hashinfo['formatUpdate']) && !empty($skilland->scormcmid)) {
+            $DB->update_record('skilland', (object) [
+                'id' => $skilland->id,
+                'updateavailable' => $remotehash,
+                'lastsynced' => time(),
+            ]);
+            logger::info('SyncContent', 'Package format changed for activity ' . $skilland->id .
+                ' (old: ' . $currenthash . ', new: ' . $remotehash . ') — offered on the activity page, teachers not notified');
+            return 'offered';
         }
 
         logger::info('SyncContent', 'Content changed for activity ' . $skilland->id .
