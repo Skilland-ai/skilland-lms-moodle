@@ -434,7 +434,11 @@ define(['core/ajax', 'core/log', 'core/notification', 'core/str'], function(Ajax
                     }
                 }])[0].then(function(response) {
                     if (response && !response.error) {
-                        snapshotOffer = response.formatupdate ? 'format' : (response.isstale ? 'content' : null);
+                        if (response.formatupdate) {
+                            snapshotOffer = 'format';
+                        } else if (response.isstale) {
+                            snapshotOffer = 'content';
+                        }
                         refreshUpdateContainer(renderedTopicId);
                     }
                     return response;
